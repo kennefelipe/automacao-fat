@@ -669,7 +669,12 @@ def colunas_visiveis(df):
 # o dia de hoje nao conta). Para mudar a faixa, edite o limite abaixo.
 # ---------------------------------------------------------------------------
 ATRASO_LIMITE = 5   # ate 5 dias em aberto: verde; acima de 5: vermelho
-COR_ATRASO = {"verde": "#00D4AA", "vermelho": "#FF6B6B"}
+COR_ATRASO = {"verde": "#00D4AA", "vermelho": "#FF6B6B", "laranja": "#FFA94D"}
+# Devolucao de Valores - Ligacao (fila do Clever) tem prazo proprio de 10 dias:
+# fica fora do TMAX do card e do vermelho do grafico; o dia que so tem
+# Devolucao atrasada aparece em laranja, e a barra dela mostra o TMAX proprio.
+CODIGO_DEVOLUCAO = "112001"
+PRAZO_DEVOLUCAO = 10
 
 
 def dias_em_aberto(datas):
@@ -679,21 +684,36 @@ def dias_em_aberto(datas):
     return dias.clip(lower=0)
 
 
-def faixa_atraso(dias):
+def faixa_atraso(dias, limite=ATRASO_LIMITE):
     """'verde' ou 'vermelho' conforme os dias em aberto (None se vazio)."""
     if dias is None or pd.isna(dias):
         return None
-    return "verde" if dias <= ATRASO_LIMITE else "vermelho"
+    return "verde" if dias <= limite else "vermelho"
 
 
-def legenda_atraso():
+def eh_devolucao(df):
+    """True nas OS de Devolucao de Valores - Ligacao (codigo 112001)."""
+    if df is None or df.empty:
+        return pd.Series(False, index=getattr(df, "index", None), dtype=bool)
+    codigos, _col = serie_codigos(df)
+    return codigos.eq(CODIGO_DEVOLUCAO)
+
+
+def legenda_atraso(com_devolucao=False):
     """Legenda discreta das faixas de atraso: '> 5 dias' [degrade] '<= 5 dias',
-    alinhada a direita, no mesmo sentido do grafico (antigo a esquerda)."""
-    verm, verde = COR_ATRASO["vermelho"], COR_ATRASO["verde"]
+    alinhada a direita, no mesmo sentido do grafico (antigo a esquerda).
+    com_devolucao: acrescenta o laranja dos dias so de Devolucao de Valores."""
+    verm, verde, laranja = COR_ATRASO["vermelho"], COR_ATRASO["verde"], COR_ATRASO["laranja"]
+    extra = ""
+    if com_devolucao:
+        extra = ('<span style="display:inline-flex;align-items:center;gap:8px;margin-right:14px">'
+                 f'<span style="width:14px;height:3px;border-radius:3px;background:{laranja}"></span>'
+                 'só devolução de valores</span>')
     return (
         '<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;'
         'font-size:11px;letter-spacing:0.02em;color:rgba(255,255,255,0.45);margin:0 4px 2px 0">'
-        f'<span>acima de {ATRASO_LIMITE} dias</span>'
+        + extra
+        + f'<span>acima de {ATRASO_LIMITE} dias</span>'
         '<span style="width:44px;height:3px;border-radius:3px;'
         f'background:linear-gradient(90deg,{verm},{verde})"></span>'
         f'<span>até {ATRASO_LIMITE} dias</span></div>'
@@ -737,9 +757,9 @@ def mistura_cor(cor_a, cor_b, t, alfa=1.0):
     return f"rgba({r},{g},{bl},{alfa})"
 
 
-def estilo_celula_atraso(dias):
+def estilo_celula_atraso(dias, limite=ATRASO_LIMITE):
     """Estilo da coluna 'Dias em aberto' na tabela de Detalhamento."""
-    cor = COR_ATRASO.get(faixa_atraso(dias))
+    cor = COR_ATRASO.get(faixa_atraso(dias, limite))
     if not cor:
         return ""
     return f"color: {cor}; font-weight: 700; background-color: {cor}1F"
@@ -1891,8 +1911,10 @@ tipos_count = df_view["Tipo de Solicitação"].nunique() if not df_view.empty el
 hoje_br = datetime.now(BR_TZ).date()
 tmax = None
 tmax_data = None
+# Devolucao de Valores (prazo de 10 dias) fica fora do TMAX do card.
 if "Data Tramite" in df_view.columns:
-    datas_tramite = df_view["Data Tramite"].dropna().dt.date
+    df_tmax = df_view[~eh_devolucao(df_view)] if not df_view.empty else df_view
+    datas_tramite = df_tmax["Data Tramite"].dropna().dt.date
     datas_tramite = datas_tramite[datas_tramite <= hoje_br]
     if not datas_tramite.empty:
         tmax_data = datas_tramite.min()
@@ -1991,41 +2013,34 @@ with tab_acomp:
                 showlegend=False,
             ))
 
-            # Dias acima do limite de atraso em vermelho, o resto em verde. Os dias
-            # vem em ordem (mais antigo a esquerda), entao os atrasados ficam no
-            # comeco. Entre o ultimo dia vermelho e o primeiro verde a linha e a
-            # area fazem um degrade de vermelho para verde.
+            # Cor de cada dia: verde ate 5 dias; acima disso vermelho, a nao ser
+            # que o dia so tenha Devolucao de Valores (prazo proprio de 10 dias):
+            # ai fica laranja. Entre dois dias de cores diferentes a linha e a
+            # area fazem degrade de uma cor para a outra.
             # Eixo x numerico (0, 1, 2...) com os rotulos dd/mm, para a curva
             # e o degrade poderem ser desenhados entre os dias.
-            atrasado = (dias_em_aberto(pd.to_datetime(os_dia_df["Data"])) > ATRASO_LIMITE).tolist()
-            n_verm = sum(atrasado)
+            verde, vermelho, laranja = COR_ATRASO["verde"], COR_ATRASO["vermelho"], COR_ATRASO["laranja"]
+            dev_view = eh_devolucao(df_view)
+            datas_nao_dev = set(df_view.loc[~dev_view, "Data Tramite"].dropna().dt.date)
+            idades_dia = dias_em_aberto(pd.to_datetime(os_dia_df["Data"])).tolist()
+            cores_dia = [
+                verde if idade <= ATRASO_LIMITE else (vermelho if dia in datas_nao_dev else laranja)
+                for idade, dia in zip(idades_dia, os_dia_df["Data"])
+            ]
             n_dias_graf = len(dias)
-            verde, vermelho = COR_ATRASO["verde"], COR_ATRASO["vermelho"]
 
-            def posicao_cor(x):
-                """0 = vermelho, 1 = verde, entre os dois = degrade."""
-                if n_verm == 0:
-                    return 1.0
-                if n_verm >= n_dias_graf:
-                    return 0.0
-                return min(1.0, max(0.0, x - (n_verm - 1)))
+            def cor_na_posicao(x, alfa=1.0):
+                """Cor da linha/area na posicao x (degrade entre os dias vizinhos)."""
+                i = min(int(x), n_dias_graf - 1)
+                j = min(i + 1, n_dias_graf - 1)
+                return mistura_cor(cores_dia[i], cores_dia[j], x - i, alfa)
 
             curva_x, curva_y = curva_suave(qtd.tolist())
 
-            # Area: degrade horizontal vermelho -> verde (+ escurecimento embaixo)
+            # Area: degrade horizontal com a cor de cada dia (+ escurecimento embaixo)
             if n_dias_graf > 1:
-                ini_deg = (n_verm - 1) / (n_dias_graf - 1) if n_verm else 0.0
-                fim_deg = n_verm / (n_dias_graf - 1) if n_verm < n_dias_graf else 1.0
-                ini_deg, fim_deg = max(0.0, ini_deg), min(1.0, fim_deg)
-                if n_verm == 0:
-                    escala = [[0, mistura_cor(verde, verde, 0, 0.30)], [1, mistura_cor(verde, verde, 0, 0.30)]]
-                elif n_verm >= n_dias_graf:
-                    escala = [[0, mistura_cor(vermelho, vermelho, 0, 0.30)], [1, mistura_cor(vermelho, vermelho, 0, 0.30)]]
-                else:
-                    escala = [[0, mistura_cor(vermelho, vermelho, 0, 0.30)],
-                              [ini_deg, mistura_cor(vermelho, vermelho, 0, 0.30)],
-                              [fim_deg, mistura_cor(verde, verde, 0, 0.30)],
-                              [1, mistura_cor(verde, verde, 0, 0.30)]]
+                escala = [[k / (n_dias_graf - 1), mistura_cor(c, c, 0, 0.30)]
+                          for k, c in enumerate(cores_dia)]
                 area = dict(x=curva_x, y=curva_y, mode="lines", line=dict(width=0),
                             fill="tozeroy", hoverinfo="skip", showlegend=False)
                 try:
@@ -2044,7 +2059,7 @@ with tab_acomp:
             pedacos = []  # [cor, inicio, fim] nos pontos da curva
             for i in range(0, max(len(curva_x) - 1, 0), passo_linha):
                 fim = min(i + passo_linha, len(curva_x) - 1)
-                cor = mistura_cor(vermelho, verde, posicao_cor((curva_x[i] + curva_x[fim]) / 2))
+                cor = cor_na_posicao((curva_x[i] + curva_x[fim]) / 2)
                 if pedacos and pedacos[-1][0] == cor:
                     pedacos[-1][2] = fim
                 else:
@@ -2061,7 +2076,7 @@ with tab_acomp:
                 y=qtd,
                 customdata=dias,
                 mode="markers+text",
-                marker=dict(size=10, color=[vermelho if a else verde for a in atrasado],
+                marker=dict(size=10, color=cores_dia,
                             line=dict(color="#0A1628", width=2)),
                 text=qtd,
                 textposition="top center",
@@ -2114,7 +2129,7 @@ with tab_acomp:
                 key=chart_key,
             )
 
-            st.markdown(legenda_atraso(), unsafe_allow_html=True)
+            st.markdown(legenda_atraso(com_devolucao=laranja in cores_dia), unsafe_allow_html=True)
 
             if event and hasattr(event, "selection") and event.selection and event.selection.points:
                 clicado = event.selection.points[0].get("x")
@@ -2151,9 +2166,31 @@ with tab_acomp:
         titulo_tipo += " — " + selected_dia.strftime("%d/%m/%Y")
 
     tipo_counts = df_dia["Tipo de Solicitação"].value_counts()
-    # OS na faixa vermelha (acima do limite) por tipo, para a marquinha na barra
-    vermelhas_tipo = (df_dia.loc[dias_em_aberto(df_dia["Data Tramite"]) > ATRASO_LIMITE,
+    # OS na faixa vermelha (acima do limite) por tipo, para a marquinha na barra.
+    # Devolucao de Valores nao entra: no lugar ela mostra o TMAX proprio (prazo 10 dias).
+    dev_dia = eh_devolucao(df_dia)
+    vermelhas_tipo = (df_dia.loc[(dias_em_aberto(df_dia["Data Tramite"]) > ATRASO_LIMITE) & ~dev_dia,
                                  "Tipo de Solicitação"].value_counts())
+    tmax_devolucao = {}  # tipo -> dias da OS de Devolucao mais antiga
+    if dev_dia.any():
+        idades_dev = dias_em_aberto(df_dia.loc[dev_dia, "Data Tramite"])
+        tmax_devolucao = idades_dev.groupby(df_dia.loc[dev_dia, "Tipo de Solicitação"]).max().to_dict()
+
+    def marca_tipo(tipo):
+        """Numero antes da quantidade: atrasadas (vermelho) ou TMAX da Devolucao."""
+        if tipo in tmax_devolucao and pd.notna(tmax_devolucao[tipo]):
+            t = int(tmax_devolucao[tipo])
+            cor = COR_ATRASO["vermelho"] if t > PRAZO_DEVOLUCAO else COR_ATRASO["laranja"]
+            return (f'<span title="Devolução de Valores: prazo de {PRAZO_DEVOLUCAO} dias. '
+                    f'TMAX = dias em aberto da OS mais antiga" '
+                    f'style="color:{cor};font-weight:700;margin-right:10px">'
+                    f'TMAX {t} <span style="opacity:0.7;font-weight:500">/ prazo {PRAZO_DEVOLUCAO} dias</span></span>')
+        qtd_verm = vermelhas_tipo.get(tipo, 0)
+        if not qtd_verm:
+            return ""
+        return (f'<span title="OS com mais de {ATRASO_LIMITE} dias em aberto" '
+                f'style="color:{COR_ATRASO["vermelho"]};font-weight:700;margin-right:10px">'
+                f'{fmt_int(qtd_verm)}</span>')
     max_count = tipo_counts.max() if not tipo_counts.empty else 1
 
     with st.container(key="hub-panel-tipos"):
@@ -2215,10 +2252,7 @@ with tab_acomp:
                         '<div class="hub-bar__row">'
                         f'<span class="hub-bar__name">{_esc(str(tipo))}</span>'
                         '<span class="hub-bar__val">'
-                        + (f'<span title="OS com mais de {ATRASO_LIMITE} dias em aberto" '
-                           f'style="color:{COR_ATRASO["vermelho"]};font-weight:700;margin-right:10px">'
-                           f'{fmt_int(vermelhas_tipo.get(tipo, 0))}</span>'
-                           if vermelhas_tipo.get(tipo, 0) else '')
+                        + marca_tipo(tipo)
                         + f'{fmt_int(count)}<em>{pct:.1f}%</em></span>'
                         '</div>'
                         f'<div class="hub-bar__track"><div class="hub-bar__fill" style="width:{bar_width:.2f}%"></div></div>'
@@ -2268,7 +2302,14 @@ with tab_acomp:
 
             tabela = df_display
             if "Dias em aberto" in df_display.columns:
-                tabela = df_display.style.map(estilo_celula_atraso, subset=["Dias em aberto"])
+                # Devolucao de Valores: cor pelo prazo de 10 dias; os demais, 5 dias
+                limites = pd.Series(ATRASO_LIMITE, index=df_dia.index)
+                limites[eh_devolucao(df_dia)] = PRAZO_DEVOLUCAO
+                tabela = df_display.style.apply(
+                    lambda col: [estilo_celula_atraso(v, limites.get(i, ATRASO_LIMITE))
+                                 for i, v in col.items()],
+                    subset=["Dias em aberto"],
+                )
             st.dataframe(
                 tabela,
                 use_container_width=True,
