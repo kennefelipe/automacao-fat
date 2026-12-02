@@ -1115,6 +1115,13 @@ def mapa_resumo(df_src):
     return linhas
 
 
+def focar_responsavel_no_mapa(nome):
+    """Clique num nome da lista de responsaveis (Mapa de Cobertura): o mapa
+    passa a mostrar so as cidades dessa pessoa. Clicar de novo volta a todos."""
+    atual = st.session_state.get("mapa_resp_foco")
+    st.session_state["mapa_resp_foco"] = None if atual == nome else nome
+
+
 def cidades_do_colaborador(df_src, colab):
     """[(cidade, qtd_os)] em ordem alfabetica - a lista de quem cuida do que."""
     zonas = zonas_do_colaborador(colab)
@@ -1300,24 +1307,59 @@ def build_mapa(df_src, foco, modo):
         return (mapa_layout(fig, lon_r, lat_r),
                 f"{curto}: {len(meus)} cidades, {total_meu} OS")
 
-    # ---- Visao Todos: por volume de OS
-    if modo == "Onde esta o atraso":
-        cods = sorted(cod_colab)
-        cd = [[cod_to_nome[c], cod_colab[c].split("(")[0].strip(), cod_os.get(c, 0)] for c in cods]
-        fig = go.Figure([base])
-        fig.add_trace(go.Choropleth(
-            geojson=geo, locations=cods, z=[cod_os.get(c, 0) for c in cods],
-            customdata=cd, colorscale=escala, showlegend=False,
-            marker=dict(line=dict(color=MAPA_BORDA, width=0.4)),
+    # ---- Visao Todos: mapa de calor (onde ha mais OS em aberto)
+    # Manchas sobre um mapa de ruas escuro (Carto Dark Matter, gratuito e sem
+    # token). Cada cidade vira um ponto no centro do municipio com peso = OS em
+    # aberto (respeitando os filtros da tela); manchas vizinhas se somam.
+    if modo == "Mapa de calor":
+        centros = mapa_centroides()
+        pontos = [(c, n) for c, n in cod_os.items() if n and c in centros]
+        if not pontos:
+            return None, "Nenhuma OS em aberto para o mapa de calor."
+        lon = [centros[c][0] for c, _ in pontos]
+        lat = [centros[c][1] for c, _ in pontos]
+        pesos = [n for _, n in pontos]
+        cd = [[cod_to_nome[c], cod_colab.get(c, "").split("(")[0].strip(), n] for c, n in pontos]
+        escala_calor = [
+            [0.0, "rgba(0,0,0,0)"],
+            [0.12, "rgba(35,103,196,0.55)"],
+            [0.35, "rgba(0,212,170,0.75)"],
+            [0.65, "rgba(255,212,59,0.88)"],
+            [1.0, "rgba(255,107,107,0.95)"],
+        ]
+        calor = dict(
+            lat=lat, lon=lon, z=pesos, radius=30, colorscale=escala_calor,
+            hoverinfo="skip", showlegend=False,
             colorbar=dict(
-                title=dict(text="OS", font=dict(color="#c3c2b7", size=11)),
-                tickfont=dict(color="#c3c2b7", size=11),
-                thickness=18, len=0.92, x=0.99, y=0.5, yanchor="middle",
-                outlinewidth=0, tickformat="d",
+                title=dict(text="Calor", font=dict(color="#c3c2b7", size=11)),
+                tickfont=dict(color="#c3c2b7", size=11), showticklabels=False,
+                thickness=14, len=0.6, x=0.99, y=0.5, yanchor="middle", outlinewidth=0,
             ),
-            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS<extra></extra>",
-        ))
-        return mapa_layout(fig), None
+        )
+        # Pontos quase invisiveis por cima, so para o tooltip de cada cidade
+        dicas = dict(
+            lat=lat, lon=lon, mode="markers", customdata=cd,
+            marker=dict(size=14, color="rgba(255,255,255,0.01)"),
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS em aberto<extra></extra>",
+            showlegend=False,
+        )
+        visao = dict(style="carto-darkmatter", center=dict(lat=-30.1, lon=-53.3), zoom=5.6)
+        if hasattr(go, "Densitymap"):  # Plotly 5.24+ (MapLibre)
+            fig = go.Figure([go.Densitymap(**calor), go.Scattermap(**dicas)])
+            fig.update_layout(map=visao)
+        else:  # Plotly antigo (Mapbox; o estilo carto nao precisa de token)
+            fig = go.Figure([go.Densitymapbox(**calor), go.Scattermapbox(**dicas)])
+            fig.update_layout(mapbox=visao)
+        fig.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            margin=dict(l=0, r=0, t=0, b=0),
+            height=720,
+            showlegend=False,
+            font=dict(color="#c3c2b7", size=12),
+            hoverlabel=dict(bgcolor="#0F2044", bordercolor="rgba(0,212,170,0.6)",
+                            font=dict(color="#FFFFFF", size=12)),
+        )
+        return fig, None
 
     # ---- Visao Todos: por responsavel (cada colaborador com sua cor)
     cor_de = mapa_cores()
@@ -1395,6 +1437,7 @@ def limpar_filtros():
     st.session_state["colab_select"] = "Todos"
     st.session_state["tipo_multiselect"] = []
     st.session_state["cidade_multiselect"] = []
+    st.session_state["mapa_resp_foco"] = None  # nome clicado no Mapa de Cobertura
     for chave in [k for k in st.session_state.keys() if str(k).startswith("chart_tramite_")]:
         del st.session_state[chave]
 
@@ -2367,9 +2410,13 @@ with tab_mapa:
         if is_todos:
             st.markdown(panel_header("Visualização", "map", variante="card"),
                         unsafe_allow_html=True)
+            opcoes_mapa = ["Por responsavel", "Mapa de calor"]
+            # Quem estava com a opcao antiga ("Onde esta o atraso") volta para o padrao
+            if st.session_state.get("modo_mapa") not in opcoes_mapa:
+                st.session_state.pop("modo_mapa", None)
             modo_mapa = st.radio(
                 "Modo do mapa",
-                ["Por responsavel", "Onde esta o atraso"],
+                opcoes_mapa,
                 label_visibility="collapsed",
                 key="modo_mapa",
             )
@@ -2379,18 +2426,66 @@ with tab_mapa:
         resumo = mapa_resumo(df_mapa) if is_todos else []
 
         if is_todos and modo_mapa == "Por responsavel" and resumo:
-            st.markdown('<p class="hub-label">Responsáveis</p>', unsafe_allow_html=True)
-            chave = []
-            for _n, curto, cor, n_cid, n_os in resumo:
-                chave.append(
-                    '<div class="hub-legend__item">'
-                    f'<span class="hub-legend__sw" style="background:{cor}"></span>'
-                    f'<span class="hub-legend__name">{_esc(curto)}'
-                    f'<span class="hub-legend__meta">{n_cid} cidades &middot; {fmt_int(n_os)} OS</span>'
-                    '</span></div>'
-                )
-            st.markdown('<div class="hub-legend">' + "".join(chave) + "</div>",
+            # Clique no nome: o mapa mostra so as cidades daquela pessoa (clicar
+            # de novo volta para todos). So o mapa muda; o resto da tela nao.
+            foco_resp = st.session_state.get("mapa_resp_foco")
+            st.markdown('<p class="hub-label">Responsáveis · clique para ver no mapa</p>',
                         unsafe_allow_html=True)
+            st.markdown(
+                """
+                <style>
+                [class*="st-key-hub_resp_"] {
+                    position: relative;
+                    gap: 0;
+                    border-radius: 10px;
+                    transition: background 0.15s ease;
+                }
+                [class*="st-key-hub_resp_"]:hover {
+                    background: rgba(255, 255, 255, 0.06);
+                }
+                [class*="st-key-hub_resp_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {
+                    position: absolute;
+                    inset: 0;
+                    width: 100% !important;
+                    height: 100% !important;
+                    z-index: 2;
+                }
+                [class*="st-key-hub_resp_"] [data-testid="stButton"],
+                [class*="st-key-hub_resp_"] [data-testid="stButton"] > div {
+                    width: 100% !important;
+                    height: 100% !important;
+                }
+                [class*="st-key-hub_resp_"] [data-testid="stButton"] button {
+                    width: 100% !important;
+                    height: 100% !important;
+                    min-height: 0 !important;
+                    padding: 0 !important;
+                    display: block !important;
+                    opacity: 0;
+                    cursor: pointer;
+                }
+                </style>
+                """,
+                unsafe_allow_html=True,
+            )
+            for i, (nome_resp, curto, cor, n_cid, n_os) in enumerate(resumo):
+                apagado = foco_resp in COLABORADORES_ZONAS and nome_resp != foco_resp
+                estilo_item = "opacity:0.4;" if apagado else ""
+                if nome_resp == foco_resp:
+                    estilo_item += "background:rgba(255,255,255,0.08);border-radius:10px;"
+                with st.container(key=f"hub_resp_{i}"):
+                    st.markdown(
+                        f'<div class="hub-legend"><div class="hub-legend__item" style="{estilo_item}">'
+                        f'<span class="hub-legend__sw" style="background:{cor}"></span>'
+                        f'<span class="hub-legend__name">{_esc(curto)}'
+                        f'<span class="hub-legend__meta">{n_cid} cidades &middot; {fmt_int(n_os)} OS</span>'
+                        '</span></div></div>',
+                        unsafe_allow_html=True,
+                    )
+                    st.button(f"Ver {curto} no mapa", key=f"btn_resp_{i}",
+                              on_click=focar_responsavel_no_mapa, args=(nome_resp,))
+            if foco_resp in COLABORADORES_ZONAS:
+                st.caption("Clique de novo no nome para voltar a ver todos.")
         elif not is_todos:
             lista = cidades_do_colaborador(df_dia, selected_colab)
             st.markdown(panel_header("Suas cidades", "pin", str(len(lista)), variante="card"),
@@ -2418,6 +2513,10 @@ with tab_mapa:
         st.markdown(panel_header("Mapa do Rio Grande do Sul", "map",
                                  "Role para zoom · arraste para mover", variante="card"),
                     unsafe_allow_html=True)
+        # Nome clicado na lista de responsaveis: o mapa foca nas cidades dele
+        if (is_todos and modo_mapa == "Por responsavel"
+                and st.session_state.get("mapa_resp_foco") in COLABORADORES_ZONAS):
+            foco_mapa = st.session_state["mapa_resp_foco"]
         fig_mapa, nota_mapa = build_mapa(df_dia if not is_todos else df_mapa, foco_mapa, modo_mapa)
         if fig_mapa is None:
             st.caption(nota_mapa or "Mapa indisponivel.")
