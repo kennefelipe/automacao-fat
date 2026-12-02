@@ -7,6 +7,7 @@ from datetime import datetime, date, timezone, timedelta
 BR_TZ = timezone(timedelta(hours=-3))
 from PIL import Image
 import json
+import math
 import os
 import re
 import unicodedata
@@ -1250,15 +1251,44 @@ def build_mapa(df_src, foco, modo):
                 cod_os[cod] = cod_os.get(cod, 0) + int(qtd)
 
     todos_cods = [f["properties"]["codarea"] for f in geo["features"]]
-    base = go.Choropleth(
-        geojson=geo, locations=todos_cods, z=[0] * len(todos_cods),
-        colorscale=[[0, MAPA_VAZIO], [1, MAPA_VAZIO]], showscale=False,
-        marker=dict(line=dict(color="rgba(255,255,255,0.10)", width=0.3)),
-        hoverinfo="skip", showlegend=False,
-    )
-
     escala = [[i / (len(MAPA_RAMPA) - 1), c] for i, c in enumerate(MAPA_RAMPA)]
     curto = (foco or "").split("(")[0].strip()
+    centros = mapa_centroides()
+
+    # Todos os mapas usam o fundo de ruas escuro (Carto Dark Matter, gratuito e
+    # sem token), com os municipios pintados por cima, meio transparentes.
+    novo = hasattr(go, "Choroplethmap")  # Plotly 5.24+ (MapLibre); senao Mapbox
+    Choro = go.Choroplethmap if novo else go.Choroplethmapbox
+    Pontos = go.Scattermap if novo else go.Scattermapbox
+    Calor = go.Densitymap if novo else go.Densitymapbox
+
+    def municipios(cods, **kw):
+        """Camada de municipios (codarea) sobre o mapa de ruas."""
+        return Choro(geojson=geo, featureidkey="properties.codarea", locations=cods,
+                     showlegend=False, **kw)
+
+    def finaliza(fig, center=None, zoom=5.6):
+        visao = dict(style="carto-darkmatter",
+                     center=center or dict(lat=-30.1, lon=-53.3), zoom=zoom)
+        fig.update_layout(**({"map": visao} if novo else {"mapbox": visao}))
+        fig.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            margin=dict(l=0, r=0, t=0, b=0),
+            height=720,
+            showlegend=False,
+            font=dict(color="#c3c2b7", size=12),
+            hoverlabel=dict(bgcolor="#0F2044", bordercolor="rgba(0,212,170,0.6)",
+                            font=dict(color="#FFFFFF", size=12)),
+        )
+        return fig
+
+    # Contorno discreto de todos os municipios do RS (sem preenchimento)
+    base = municipios(
+        todos_cods, z=[0] * len(todos_cods),
+        colorscale=[[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], showscale=False,
+        marker=dict(line=dict(color="rgba(255,255,255,0.12)", width=0.4)),
+        hoverinfo="skip",
+    )
 
     # ---- Colaborador em foco: destaca o territorio dele, esmaece o resto
     if foco in COLABORADORES_ZONAS:
@@ -1268,17 +1298,17 @@ def build_mapa(df_src, foco, modo):
             return None, "Este colaborador nao tem zonas mapeadas."
         fig = go.Figure([base])
         if outros:
-            fig.add_trace(go.Choropleth(
-                geojson=geo, locations=outros, z=[0] * len(outros),
-                colorscale=[[0, MAPA_MUDO], [1, MAPA_MUDO]], showscale=False,
-                marker=dict(line=dict(color="rgba(255,255,255,0.12)", width=0.3)),
-                hoverinfo="skip", showlegend=False,
+            fig.add_trace(municipios(
+                outros, z=[0] * len(outros),
+                colorscale=[[0, "rgba(255,255,255,0.05)"], [1, "rgba(255,255,255,0.05)"]],
+                showscale=False, hoverinfo="skip",
+                marker=dict(line=dict(color="rgba(255,255,255,0.10)", width=0.3)),
             ))
         cd = [[cod_to_nome[c], cod_os.get(c, 0)] for c in meus]
-        fig.add_trace(go.Choropleth(
-            geojson=geo, locations=meus, z=[cod_os.get(c, 0) for c in meus],
-            customdata=cd, colorscale=escala, showscale=True, showlegend=False,
-            marker=dict(line=dict(color="#ffffff", width=0.7)),
+        fig.add_trace(municipios(
+            meus, z=[cod_os.get(c, 0) for c in meus],
+            customdata=cd, colorscale=escala, showscale=True,
+            marker=dict(opacity=0.72, line=dict(color="#ffffff", width=0.8)),
             colorbar=dict(
                 title=dict(text="OS", font=dict(color="#c3c2b7", size=11)),
                 tickfont=dict(color="#c3c2b7", size=11),
@@ -1289,30 +1319,35 @@ def build_mapa(df_src, foco, modo):
         ))
 
         # Nomes das cidades sobre o territorio, para saberem quais sao as suas
-        centros = mapa_centroides()
         com_centro = [c for c in meus if c in centros]
         if com_centro:
-            fig.add_trace(go.Scattergeo(
+            fig.add_trace(Pontos(
                 lon=[centros[c][0] for c in com_centro],
                 lat=[centros[c][1] for c in com_centro],
                 text=[cod_to_nome[c] for c in com_centro],
                 mode="text",
-                textfont=dict(color="#ffffff", size=9, family="sans-serif"),
+                textfont=dict(color="#ffffff", size=10),
                 textposition="middle center",
                 hoverinfo="skip", showlegend=False,
             ))
 
+        # Enquadra as cidades da pessoa (centro + zoom pela extensao)
         lon_r, lat_r = _limites(meus, centros)
+        center, zoom = None, 5.6
+        if lon_r and lat_r:
+            center = dict(lon=sum(lon_r) / 2, lat=sum(lat_r) / 2)
+            larg = max(lon_r[1] - lon_r[0], 0.3)
+            alt = max(lat_r[1] - lat_r[0], 0.3)
+            zoom = max(4.5, min(9.0, math.log2(360 * 900 / (256 * larg)),
+                                math.log2(170 * 720 / (256 * alt))))
         total_meu = sum(cod_os.get(c, 0) for c in meus)
-        return (mapa_layout(fig, lon_r, lat_r),
+        return (finaliza(fig, center, zoom),
                 f"{curto}: {len(meus)} cidades, {total_meu} OS")
 
     # ---- Visao Todos: mapa de calor (onde ha mais OS em aberto)
-    # Manchas sobre um mapa de ruas escuro (Carto Dark Matter, gratuito e sem
-    # token). Cada cidade vira um ponto no centro do municipio com peso = OS em
-    # aberto (respeitando os filtros da tela); manchas vizinhas se somam.
+    # Cada cidade vira um ponto no centro do municipio com peso = OS em aberto
+    # (respeitando os filtros da tela); manchas vizinhas se somam.
     if modo == "Mapa de calor":
-        centros = mapa_centroides()
         pontos = [(c, n) for c, n in cod_os.items() if n and c in centros]
         if not pontos:
             return None, "Nenhuma OS em aberto para o mapa de calor."
@@ -1327,39 +1362,25 @@ def build_mapa(df_src, foco, modo):
             [0.65, "rgba(255,212,59,0.88)"],
             [1.0, "rgba(255,107,107,0.95)"],
         ]
-        calor = dict(
-            lat=lat, lon=lon, z=pesos, radius=30, colorscale=escala_calor,
-            hoverinfo="skip", showlegend=False,
-            colorbar=dict(
-                title=dict(text="Calor", font=dict(color="#c3c2b7", size=11)),
-                tickfont=dict(color="#c3c2b7", size=11), showticklabels=False,
-                thickness=14, len=0.6, x=0.99, y=0.5, yanchor="middle", outlinewidth=0,
+        fig = go.Figure([
+            Calor(
+                lat=lat, lon=lon, z=pesos, radius=30, colorscale=escala_calor,
+                hoverinfo="skip", showlegend=False,
+                colorbar=dict(
+                    title=dict(text="Calor", font=dict(color="#c3c2b7", size=11)),
+                    tickfont=dict(color="#c3c2b7", size=11), showticklabels=False,
+                    thickness=14, len=0.6, x=0.99, y=0.5, yanchor="middle", outlinewidth=0,
+                ),
             ),
-        )
-        # Pontos quase invisiveis por cima, so para o tooltip de cada cidade
-        dicas = dict(
-            lat=lat, lon=lon, mode="markers", customdata=cd,
-            marker=dict(size=14, color="rgba(255,255,255,0.01)"),
-            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS em aberto<extra></extra>",
-            showlegend=False,
-        )
-        visao = dict(style="carto-darkmatter", center=dict(lat=-30.1, lon=-53.3), zoom=5.6)
-        if hasattr(go, "Densitymap"):  # Plotly 5.24+ (MapLibre)
-            fig = go.Figure([go.Densitymap(**calor), go.Scattermap(**dicas)])
-            fig.update_layout(map=visao)
-        else:  # Plotly antigo (Mapbox; o estilo carto nao precisa de token)
-            fig = go.Figure([go.Densitymapbox(**calor), go.Scattermapbox(**dicas)])
-            fig.update_layout(mapbox=visao)
-        fig.update_layout(
-            paper_bgcolor="rgba(0,0,0,0)",
-            margin=dict(l=0, r=0, t=0, b=0),
-            height=720,
-            showlegend=False,
-            font=dict(color="#c3c2b7", size=12),
-            hoverlabel=dict(bgcolor="#0F2044", bordercolor="rgba(0,212,170,0.6)",
-                            font=dict(color="#FFFFFF", size=12)),
-        )
-        return fig, None
+            # Pontos quase invisiveis por cima, so para o tooltip de cada cidade
+            Pontos(
+                lat=lat, lon=lon, mode="markers", customdata=cd,
+                marker=dict(size=14, color="rgba(255,255,255,0.01)"),
+                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS em aberto<extra></extra>",
+                showlegend=False,
+            ),
+        ])
+        return finaliza(fig), None
 
     # ---- Visao Todos: por responsavel (cada colaborador com sua cor)
     cor_de = mapa_cores()
@@ -1372,13 +1393,13 @@ def build_mapa(df_src, foco, modo):
         lst = por_dono[dono]
         cor = cor_de.get(dono, MAPA_OUTROS)
         cd = [[cod_to_nome[c], dono.split("(")[0].strip(), cod_os.get(c, 0)] for c in lst]
-        fig.add_trace(go.Choropleth(
-            geojson=geo, locations=lst, z=[1] * len(lst), customdata=cd,
-            colorscale=[[0, cor], [1, cor]], showscale=False, showlegend=False,
-            marker=dict(line=dict(color=MAPA_BORDA, width=0.4)),
+        fig.add_trace(municipios(
+            lst, z=[1] * len(lst), customdata=cd,
+            colorscale=[[0, cor], [1, cor]], showscale=False,
+            marker=dict(opacity=0.6, line=dict(color="rgba(255,255,255,0.35)", width=0.5)),
             hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS<extra></extra>",
         ))
-    return mapa_layout(fig), None
+    return finaliza(fig), None
 
 @st.cache_resource
 def load_logo(path: str):
