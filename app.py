@@ -1268,7 +1268,17 @@ def build_mapa(df_src, foco, modo):
                      showlegend=False, **kw)
 
     def finaliza(fig, center=None, zoom=5.6):
-        visao = dict(style="carto-darkmatter",
+        # Veu azul-marinho por baixo das camadas: o mapa de ruas (preto/cinza)
+        # fica no mesmo tom do site, e as cores dos colaboradores ficam por cima.
+        veu = dict(
+            sourcetype="geojson",
+            source={"type": "Feature", "properties": {}, "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]],
+            }},
+            type="fill", color="#0B2347", opacity=0.55, below="traces",
+        )
+        visao = dict(style="carto-darkmatter", layers=[veu],
                      center=center or dict(lat=-30.1, lon=-53.3), zoom=zoom)
         fig.update_layout(**({"map": visao} if novo else {"mapbox": visao}))
         fig.update_layout(
@@ -2542,16 +2552,43 @@ with tab_mapa:
         if fig_mapa is None:
             st.caption(nota_mapa or "Mapa indisponivel.")
         else:
-            st.plotly_chart(
-                fig_mapa,
-                use_container_width=True,
-                config={
-                    "scrollZoom": True,
-                    "displayModeBar": False,
-                    "doubleClick": "reset",
-                },
-                key="mapa_rs",
+            # Moldura do mapa no padrao dos paineis: cantos arredondados, borda
+            # de vidro e sombra; o botao de creditos do mapa fica discreto.
+            st.markdown(
+                """
+                <style>
+                .st-key-hub_mapa_box [data-testid="stPlotlyChart"] {
+                    border-radius: 18px;
+                    overflow: hidden;
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35),
+                                inset 0 0 0 1px rgba(0, 212, 170, 0.06);
+                    background: #0B2347;
+                }
+                .st-key-hub_mapa_box .maplibregl-ctrl-attrib,
+                .st-key-hub_mapa_box .mapboxgl-ctrl-attrib {
+                    opacity: 0.35;
+                    transition: opacity 0.15s ease;
+                }
+                .st-key-hub_mapa_box .maplibregl-ctrl-attrib:hover,
+                .st-key-hub_mapa_box .mapboxgl-ctrl-attrib:hover {
+                    opacity: 1;
+                }
+                </style>
+                """,
+                unsafe_allow_html=True,
             )
+            with st.container(key="hub_mapa_box"):
+                st.plotly_chart(
+                    fig_mapa,
+                    use_container_width=True,
+                    config={
+                        "scrollZoom": True,
+                        "displayModeBar": False,
+                        "doubleClick": "reset",
+                    },
+                    key="mapa_rs",
+                )
 
 # ===========================================================================
 # PAINEL ADMINISTRATIVO
