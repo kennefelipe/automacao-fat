@@ -1472,6 +1472,45 @@ def mascara_cidades(df, cidades):
     return cidades_das_os(df).isin(cidades)
 
 
+def limpar_dia_clicado():
+    """Esquece o dia clicado no grafico do Tramite."""
+    for k in ("dia_tramite_sel", "dia_tramite_chave", "dia_tramite_assin"):
+        st.session_state.pop(k, None)
+
+
+def guardar_dia_clicado(chave, datas, assinatura):
+    """Callback do clique no grafico do Tramite.
+
+    Guarda o dia clicado em session_state, para ele continuar filtrando a tela
+    quando outro filtro redesenha o grafico (ex.: clique numa barra de
+    'Distribuicao por Tipo de Servico'). Clicar de novo no mesmo dia limpa.
+    """
+    ev = st.session_state.get(chave)
+    try:
+        pontos = ev["selection"]["points"]
+    except (KeyError, TypeError):
+        pontos = getattr(getattr(ev, "selection", None), "points", None) or []
+    if pontos:
+        try:
+            pos = int(round(float(pontos[0].get("x"))))  # posicao do dia no eixo
+        except (TypeError, ValueError):
+            return
+        if not 0 <= pos < len(datas):
+            return
+        dia = datas[pos]
+        if (st.session_state.get("dia_tramite_sel") == dia
+                and st.session_state.get("dia_tramite_chave") == chave):
+            limpar_dia_clicado()
+        else:
+            st.session_state["dia_tramite_sel"] = dia
+            st.session_state["dia_tramite_chave"] = chave
+            st.session_state["dia_tramite_assin"] = assinatura
+    elif st.session_state.get("dia_tramite_assin") == assinatura:
+        # Desmarcou o dia no mesmo grafico. (Se o grafico mudou por outro
+        # filtro, a selecao some sozinha, mas o dia continua guardado.)
+        limpar_dia_clicado()
+
+
 def limpar_filtros():
     """Botao 'Limpar filtros' da sidebar: volta colaborador, tipo, cidade e o
     dia clicado no grafico do Tramite para o padrao (tudo)."""
@@ -1479,6 +1518,7 @@ def limpar_filtros():
     st.session_state["tipo_multiselect"] = []
     st.session_state["cidade_multiselect"] = []
     st.session_state["mapa_resp_foco"] = None  # nome clicado no Mapa de Cobertura
+    limpar_dia_clicado()
     for chave in [k for k in st.session_state.keys() if str(k).startswith("chart_tramite_")]:
         del st.session_state[chave]
 
@@ -2205,25 +2245,24 @@ with tab_acomp:
                 ),
             )
 
-            event = st.plotly_chart(
+            # O dia clicado fica guardado no session_state (callback), e nao so
+            # na selecao do grafico: assim ele continua valendo quando outro
+            # filtro (ex.: clique num tipo de servico) redesenha o grafico.
+            datas_graf = list(os_dia_df["Data"])
+            assinatura = (tuple(datas_graf), tuple(int(q) for q in qtd))
+            st.plotly_chart(
                 fig_os_dia,
                 use_container_width=True,
                 config={"displayModeBar": False},
-                on_select="rerun",
+                on_select=lambda: guardar_dia_clicado(chart_key, datas_graf, assinatura),
                 key=chart_key,
             )
 
             st.markdown(legenda_atraso(com_devolucao=laranja in cores_dia), unsafe_allow_html=True)
 
-            if event and hasattr(event, "selection") and event.selection and event.selection.points:
-                clicado = event.selection.points[0].get("x")
-                # x do clique e a posicao do dia no eixo (0, 1, 2...)
-                try:
-                    pos = int(round(float(clicado)))
-                except (TypeError, ValueError):
-                    pos = None
-                if pos is not None and 0 <= pos < len(os_dia_df):
-                    selected_dia = os_dia_df.iloc[pos]["Data"]
+        # Dia guardado vale so para o grafico do mesmo colaborador
+        if st.session_state.get("dia_tramite_chave") == f"chart_tramite_{selected_colab}":
+            selected_dia = st.session_state.get("dia_tramite_sel")
 
     # ---------------------------------------------------------------------------
     # Filtro por dia (aplicado nas secoes abaixo)
