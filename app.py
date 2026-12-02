@@ -1355,41 +1355,51 @@ def build_mapa(df_src, foco, modo):
                 f"{curto}: {len(meus)} cidades, {total_meu} OS")
 
     # ---- Visao Todos: mapa de calor (onde ha mais OS em aberto)
-    # Cada cidade vira um ponto no centro do municipio com peso = OS em aberto
-    # (respeitando os filtros da tela); manchas vizinhas se somam.
+    # Duas camadas: (1) toda cidade com OS pintada na cor do calor dela, para
+    # nenhuma ficar sem cor; (2) um brilho por cima que soma cidades vizinhas.
+    # A escala e logaritmica: sem isso, poucas cidades com centenas de OS
+    # "apagavam" as cidades com 1 a 10 OS.
     if modo == "Mapa de calor":
-        pontos = [(c, n) for c, n in cod_os.items() if n and c in centros]
-        if not pontos:
+        com_os = [c for c, n in cod_os.items() if n]
+        if not com_os:
             return None, "Nenhuma OS em aberto para o mapa de calor."
-        lon = [centros[c][0] for c, _ in pontos]
-        lat = [centros[c][1] for c, _ in pontos]
-        pesos = [n for _, n in pontos]
-        cd = [[cod_to_nome[c], cod_colab.get(c, "").split("(")[0].strip(), n] for c, n in pontos]
         escala_calor = [
-            [0.0, "rgba(0,0,0,0)"],
-            [0.12, "rgba(35,103,196,0.55)"],
-            [0.35, "rgba(0,212,170,0.75)"],
-            [0.65, "rgba(255,212,59,0.88)"],
-            [1.0, "rgba(255,107,107,0.95)"],
+            [0.0, "#1c5cab"],
+            [0.25, "#1f9aa6"],
+            [0.5, "#00D4AA"],
+            [0.72, "#FFD43B"],
+            [0.88, "#FF9F43"],
+            [1.0, "#FF6B6B"],
         ]
-        fig = go.Figure([
-            Calor(
-                lat=lat, lon=lon, z=pesos, radius=30, colorscale=escala_calor,
-                hoverinfo="skip", showlegend=False,
-                colorbar=dict(
-                    title=dict(text="Calor", font=dict(color="#c3c2b7", size=11)),
-                    tickfont=dict(color="#c3c2b7", size=11), showticklabels=False,
-                    thickness=14, len=0.6, x=0.99, y=0.5, yanchor="middle", outlinewidth=0,
-                ),
+        maior = max(cod_os[c] for c in com_os)
+        marcas = [m for m in (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500) if m <= maior]
+        if marcas[-1] != maior:
+            marcas.append(maior)
+        cd = [[cod_to_nome[c], cod_colab.get(c, "").split("(")[0].strip() or "Sem responsável",
+               cod_os[c]] for c in com_os]
+        fig = go.Figure([base])
+        fig.add_trace(municipios(
+            com_os, z=[math.log10(cod_os[c]) for c in com_os], customdata=cd,
+            colorscale=escala_calor, zmin=0, zmax=math.log10(maior) or 1,
+            marker=dict(opacity=0.62, line=dict(color="rgba(255,255,255,0.22)", width=0.4)),
+            colorbar=dict(
+                title=dict(text="OS", font=dict(color="#c3c2b7", size=11)),
+                tickvals=[math.log10(m) for m in marcas], ticktext=[fmt_int(m) for m in marcas],
+                tickfont=dict(color="#c3c2b7", size=11),
+                thickness=14, len=0.7, x=0.99, y=0.5, yanchor="middle", outlinewidth=0,
             ),
-            # Pontos quase invisiveis por cima, so para o tooltip de cada cidade
-            Pontos(
-                lat=lat, lon=lon, mode="markers", customdata=cd,
-                marker=dict(size=14, color="rgba(255,255,255,0.01)"),
-                hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS em aberto<extra></extra>",
-                showlegend=False,
-            ),
-        ])
+            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS em aberto<extra></extra>",
+        ))
+        # Brilho: manchas onde ha concentracao (cidades vizinhas se somam)
+        pts = [c for c in com_os if c in centros]
+        if pts:
+            fig.add_trace(Calor(
+                lat=[centros[c][1] for c in pts], lon=[centros[c][0] for c in pts],
+                z=[math.log10(cod_os[c]) + 1 for c in pts], radius=22,
+                colorscale=[[0.0, "rgba(255,212,59,0)"], [0.5, "rgba(255,159,67,0.18)"],
+                            [1.0, "rgba(255,107,107,0.45)"]],
+                showscale=False, hoverinfo="skip", showlegend=False,
+            ))
         return finaliza(fig), None
 
     # ---- Visao Todos: por responsavel (cada colaborador com sua cor)
@@ -2437,10 +2447,65 @@ with tab_mapa:
 
     col_filtro, col_mapa = st.columns([1, 3.6], gap="medium")
 
-    with col_filtro:
+    # Cabecalho do mapa + seletor do modo em pilulas (no canto direito do
+    # cabecalho, no estilo das abas). Montado antes do painel da esquerda,
+    # porque a lista da esquerda depende do modo escolhido.
+    with col_mapa:
         if is_todos:
-            st.markdown(panel_header("Visualização", "map", variante="card"),
+            st.markdown(panel_header("Mapa do Rio Grande do Sul", "map", variante="card"),
                         unsafe_allow_html=True)
+            st.markdown(
+                """
+                <style>
+                [data-testid="stColumn"]:has(.st-key-modo_mapa) {
+                    position: relative;
+                }
+                .st-key-modo_mapa {
+                    position: absolute;
+                    top: 14px;
+                    right: 18px;
+                    width: auto !important;
+                    z-index: 5;
+                }
+                .st-key-modo_mapa [role="radiogroup"] {
+                    display: inline-flex;
+                    flex-wrap: nowrap;
+                    gap: 4px;
+                    padding: 4px;
+                    border-radius: 999px;
+                    background: rgba(255, 255, 255, 0.05);
+                    border: 1px solid rgba(255, 255, 255, 0.12);
+                }
+                .st-key-modo_mapa [role="radiogroup"] label {
+                    margin: 0 !important;
+                    padding: 6px 16px;
+                    border-radius: 999px;
+                    cursor: pointer;
+                    transition: background 0.15s ease;
+                }
+                .st-key-modo_mapa [role="radiogroup"] label:hover {
+                    background: rgba(255, 255, 255, 0.07);
+                }
+                /* esconde a bolinha do radio: fica so a pilula */
+                .st-key-modo_mapa [role="radiogroup"] label > div:first-child {
+                    display: none !important;
+                }
+                .st-key-modo_mapa [role="radiogroup"] label p {
+                    font-size: 13px !important;
+                    font-weight: 600 !important;
+                    color: rgba(255, 255, 255, 0.72) !important;
+                    white-space: nowrap;
+                }
+                .st-key-modo_mapa [role="radiogroup"] label:has(input:checked) {
+                    background: #00D4AA;
+                }
+                .st-key-modo_mapa [role="radiogroup"] label:has(input:checked) p {
+                    color: #0F2044 !important;
+                }
+                </style>
+                """,
+                unsafe_allow_html=True,
+            )
             opcoes_mapa = ["Por responsavel", "Mapa de calor"]
             # Quem estava com a opcao antiga ("Onde esta o atraso") volta para o padrao
             if st.session_state.get("modo_mapa") not in opcoes_mapa:
@@ -2448,19 +2513,27 @@ with tab_mapa:
             modo_mapa = st.radio(
                 "Modo do mapa",
                 opcoes_mapa,
+                format_func=lambda m: "Por responsável" if m == "Por responsavel" else m,
+                horizontal=True,
                 label_visibility="collapsed",
                 key="modo_mapa",
             )
         else:
+            st.markdown(panel_header("Mapa do Rio Grande do Sul", "map",
+                                     "Role para zoom · arraste para mover", variante="card"),
+                        unsafe_allow_html=True)
             modo_mapa = "Por responsavel"
 
+    with col_filtro:
         resumo = mapa_resumo(df_mapa) if is_todos else []
 
         if is_todos and modo_mapa == "Por responsavel" and resumo:
             # Clique no nome: o mapa mostra so as cidades daquela pessoa (clicar
             # de novo volta para todos). So o mapa muda; o resto da tela nao.
             foco_resp = st.session_state.get("mapa_resp_foco")
-            st.markdown('<p class="hub-label">Responsáveis · clique para ver no mapa</p>',
+            st.markdown(panel_header("Responsáveis", "users", str(len(resumo)), variante="card"),
+                        unsafe_allow_html=True)
+            st.markdown('<p class="hub-label">Clique no nome para ver no mapa</p>',
                         unsafe_allow_html=True)
             st.markdown(
                 """
@@ -2517,6 +2590,33 @@ with tab_mapa:
                               on_click=focar_responsavel_no_mapa, args=(nome_resp,))
             if foco_resp in COLABORADORES_ZONAS:
                 st.caption("Clique de novo no nome para voltar a ver todos.")
+        elif is_todos and modo_mapa == "Mapa de calor":
+            # Ranking das cidades mais quentes, com a mesma escala de cor do mapa
+            ranking = cidades_das_os(df_mapa)
+            ranking = ranking[ranking != ""].value_counts().head(15)
+            st.markdown(panel_header("Cidades com mais OS", "pin", "Top 15", variante="card"),
+                        unsafe_allow_html=True)
+            if ranking.empty:
+                st.caption("Nenhuma OS em aberto.")
+            else:
+                maior_rank = int(ranking.max())
+                paradas = ["#1c5cab", "#1f9aa6", "#00D4AA", "#FFD43B", "#FF9F43", "#FF6B6B"]
+                itens = []
+                for cidade, qtd in ranking.items():
+                    pos = math.log10(qtd) / math.log10(maior_rank) if maior_rank > 1 else 1.0
+                    k = min(int(pos * (len(paradas) - 1)), len(paradas) - 2)
+                    cor = mistura_cor(paradas[k], paradas[k + 1], pos * (len(paradas) - 1) - k)
+                    largura = qtd / maior_rank * 100
+                    itens.append(
+                        '<div style="padding:5px 0 7px 0;">'
+                        '<div style="display:flex;justify-content:space-between;gap:8px;">'
+                        f'<span style="color:rgba(255,255,255,0.86);font-size:12px;font-weight:600;">{_esc(cidade)}</span>'
+                        f'<span style="color:{cor};font-size:12px;font-weight:700;">{fmt_int(qtd)}</span></div>'
+                        '<div style="height:4px;border-radius:4px;background:rgba(255,255,255,0.07);margin-top:5px;">'
+                        f'<div style="height:4px;border-radius:4px;width:{largura:.1f}%;background:{cor};"></div>'
+                        '</div></div>'
+                    )
+                st.markdown("".join(itens), unsafe_allow_html=True)
         elif not is_todos:
             lista = cidades_do_colaborador(df_dia, selected_colab)
             st.markdown(panel_header("Suas cidades", "pin", str(len(lista)), variante="card"),
@@ -2541,9 +2641,6 @@ with tab_mapa:
             )
 
     with col_mapa:
-        st.markdown(panel_header("Mapa do Rio Grande do Sul", "map",
-                                 "Role para zoom · arraste para mover", variante="card"),
-                    unsafe_allow_html=True)
         # Nome clicado na lista de responsaveis: o mapa foca nas cidades dele
         if (is_todos and modo_mapa == "Por responsavel"
                 and st.session_state.get("mapa_resp_foco") in COLABORADORES_ZONAS):
@@ -2589,6 +2686,9 @@ with tab_mapa:
                     },
                     key="mapa_rs",
                 )
+            if is_todos:
+                st.caption("Role para dar zoom · arraste para mover")
+
 
 # ===========================================================================
 # PAINEL ADMINISTRATIVO
