@@ -125,11 +125,31 @@ with open(os.path.join(_ASSETS, "hub.css"), encoding="utf-8") as _f:
     st.markdown(f"<style>{_f.read()}{HUB_LOADER_CSS}</style>{HUB_LOADER_HTML}", unsafe_allow_html=True)
 with open(os.path.join(_ASSETS, "hub_nav.js"), encoding="utf-8") as _f:
     _HUB_NAV_JS = _f.read()
+# Ponte do botao "Abrir SCAE" (fila de analise): o clique no link abre o SCAE
+# numa aba nova, copia o nº da ligacao e aperta o botao escondido que marca o
+# inicio do tempo no HOP. Fica no documento todo; registrado uma vez so.
+_SCAE_JS = """
+(function () {
+  if (window.__hubScaeBridge) return;
+  window.__hubScaeBridge = true;
+  document.addEventListener('click', function (ev) {
+    var link = ev.target.closest('[class*="st-key-scaelink_"] a');
+    if (!link) return;
+    var caixa = link.closest('[class*="st-key-scaelink_"]');
+    var m = /st-key-scaelink_([A-Za-z0-9]+)_([A-Za-z0-9]*)/.exec(caixa.className);
+    if (!m) return;
+    if (m[2] && navigator.clipboard) { navigator.clipboard.writeText(m[2]).catch(function () {}); }
+    var btn = document.querySelector('.st-key-iniciar_' + m[1] + ' button');
+    if (btn) { setTimeout(function () { btn.click(); }, 50); }
+  }, true);
+})();
+"""
+JS_OK = True
 try:
-    st.html(f'<span class="hub-js-anchor"></span><script>{_HUB_NAV_JS}</script>',
+    st.html(f'<span class="hub-js-anchor"></span><script>{_HUB_NAV_JS}\n{_SCAE_JS}</script>',
             unsafe_allow_javascript=True)
 except TypeError:
-    pass  # Streamlit antigo sem JS no st.html: a aba ativa segue pintada so pelo CSS
+    JS_OK = False  # Streamlit antigo sem JS no st.html: a aba ativa segue pintada so pelo CSS
 
 # ---------------------------------------------------------------------------
 # MAPEAMENTO DE ZONAS POR COLABORADOR
@@ -407,6 +427,210 @@ def _chave_os(valor):
     except (TypeError, ValueError):
         pass
     return str(valor).strip()
+
+
+# ---------------------------------------------------------------------------
+# Tempos de analise (botoes "Abrir SCAE" e "Feito" da fila do colaborador)
+# Gravado como a Auditoria: arquivo JSON no disco do Streamlit, que e apagado
+# quando o app reinicia (commit, app dormindo). Baixar o Excel no fim do dia
+# (painel admin > Tempos de Analise) para guardar o historico.
+# ---------------------------------------------------------------------------
+TEMPOS_FILE = "tempos_os.json"
+SCAE_CONSULTA = "https://scae.aegea.com.br/ords/corsan/r/aegea/gss101/consulta-cliente"
+SCAE_ITEM_LIGACAO = "P36_NUM_LIGACAO_PF"  # campo "ligacao" da tela Consulta Cliente
+
+
+def link_scae(ligacao):
+    """Consulta Cliente do SCAE ja com a ligacao preenchida (sem 'session':
+    cada um entra com o proprio login)."""
+    lig = _chave_os(ligacao)
+    if not lig or lig.lower() == "nan":
+        return f"{SCAE_CONSULTA}?clear=36"
+    return f"{SCAE_CONSULTA}?clear=36&{SCAE_ITEM_LIGACAO.lower()}={lig}"
+
+
+@st.cache_resource
+def _trava_tempos():
+    """Trava do arquivo de tempos (varias pessoas clicando ao mesmo tempo)."""
+    return threading.Lock()
+
+
+def load_tempos():
+    """[{colaborador, solicitacao, ligacao, tipo, cidade, data_tramite,
+    inicio, fim, duracao_seg}] - fim/duracao vazios = analise em andamento."""
+    if os.path.exists(TEMPOS_FILE):
+        try:
+            with open(TEMPOS_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            return []
+    return []
+
+
+def save_tempos(registros):
+    with open(TEMPOS_FILE, "w", encoding="utf-8") as f:
+        json.dump(registros, f, ensure_ascii=False, indent=2)
+
+
+def iniciar_analise(colab, os_info):
+    """Botao 'Abrir SCAE': marca o inicio da analise da OS (uma por vez)."""
+    with _trava_tempos():
+        registros = load_tempos()
+        if any(r["colaborador"] == colab and not r.get("fim") for r in registros):
+            return  # ja tem uma em andamento: termina ela antes (botao Feito)
+        registros.append({
+            **os_info,
+            "colaborador": colab,
+            "inicio": datetime.now(BR_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+            "fim": None,
+            "duracao_seg": None,
+        })
+        save_tempos(registros)
+
+
+def concluir_analise(colab, solicitacao):
+    """Botao 'Feito': fecha a analise em andamento e grava o tempo gasto."""
+    with _trava_tempos():
+        registros = load_tempos()
+        for r in reversed(registros):
+            if (r["colaborador"] == colab and r["solicitacao"] == solicitacao
+                    and not r.get("fim")):
+                agora = datetime.now(BR_TZ)
+                inicio = datetime.strptime(r["inicio"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BR_TZ)
+                r["fim"] = agora.strftime("%Y-%m-%d %H:%M:%S")
+                r["duracao_seg"] = max(0, int((agora - inicio).total_seconds()))
+                break
+        save_tempos(registros)
+
+
+FILA_MAX_LINHAS = 50  # linhas mostradas na fila (o resto vai no Excel)
+
+
+def _id_html(valor):
+    """Texto seguro para usar dentro de nome de chave/classe CSS."""
+    return re.sub(r"[^A-Za-z0-9]", "", _chave_os(valor))
+
+
+def fila_de_analise(df_fila, colab):
+    """Fila do colaborador no lugar do Detalhamento: Nº Solicitacao, Nº Ligacao,
+    Tipo e Data Tramite, com 'Abrir SCAE' (inicia o tempo) e 'Feito' (encerra)
+    so na proxima OS da fila (Data Tramite mais antiga). Uma OS por vez."""
+    regs = [r for r in load_tempos() if r.get("colaborador") == colab]
+    andamento = next((r for r in reversed(regs) if not r.get("fim")), None)
+    feitas = {r["solicitacao"]: r.get("duracao_seg") for r in regs if r.get("fim")}
+
+    df_ord = df_fila.sort_values("Data Tramite", ascending=True)
+    cidades = cidades_das_os(df_ord)
+    linhas = []
+    for idx, row in df_ord.iterrows():
+        dt = row.get("Data Tramite")
+        linhas.append({
+            "solicitacao": _chave_os(row.get("Nº da Solicitação")),
+            "ligacao": _chave_os(row.get("Nº Ligação")),
+            "tipo": str(row.get("Tipo de Solicitação") or ""),
+            "data_tramite": dt.strftime("%d/%m/%Y %H:%M") if pd.notna(dt) else "",
+            "cidade": cidades.get(idx, ""),
+        })
+
+    # Proxima da fila: a em andamento, ou a mais antiga ainda nao feita
+    if andamento:
+        atual = andamento["solicitacao"]
+    else:
+        atual = next((l["solicitacao"] for l in linhas if l["solicitacao"] not in feitas), None)
+
+    st.markdown(
+        """
+        <style>
+        [class*="st-key-iniciar_"] { display: none !important; }
+        .hub-fila-cel { font-size: 13px; color: rgba(255,255,255,0.88); padding-top: 8px; }
+        .hub-fila-cel--feita { color: rgba(255,255,255,0.38); }
+        .hub-fila-ok { font-size: 12px; font-weight: 700; color: #00D4AA; padding-top: 8px; }
+        .hub-fila-run { font-size: 12px; font-weight: 700; color: #FFD43B; padding-top: 8px; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Analise aberta de uma OS que nao esta na lista (outro filtro/dia): aviso + Feito
+    if andamento and not any(l["solicitacao"] == atual for l in linhas):
+        c1, c2 = st.columns([4, 1])
+        c1.warning(
+            f"Análise em andamento: solicitação {andamento['solicitacao']} "
+            f"(ligação {andamento.get('ligacao', '')}) desde {andamento['inicio'][11:16]}. "
+            "Clique em Feito quando terminar."
+        )
+        c2.button("Feito", key=f"feito_{_id_html(atual)}", type="primary",
+                  on_click=concluir_analise, args=(colab, atual), use_container_width=True)
+
+    # Janela de linhas: comeca um pouco antes da proxima da fila
+    idx_atual = next((i for i, l in enumerate(linhas) if l["solicitacao"] == atual), 0)
+    ini = max(0, idx_atual - 3)
+    janela = linhas[ini:ini + FILA_MAX_LINHAS]
+    larguras = [1.1, 1.1, 2.8, 1.3, 1.4, 1.1]
+
+    cab = st.columns(larguras)
+    for c, t in zip(cab, ["Nº Solicitação", "Nº Ligação", "Tipo de Solicitação",
+                          "Data Trâmite", "SCAE", "Status"]):
+        c.markdown(
+            '<div style="font-size:11px;font-weight:700;letter-spacing:0.04em;'
+            f'text-transform:uppercase;color:rgba(255,255,255,0.5);">{t}</div>',
+            unsafe_allow_html=True,
+        )
+
+    for l in janela:
+        sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
+        feita = sol in feitas
+        classe = "hub-fila-cel hub-fila-cel--feita" if feita else "hub-fila-cel"
+        c = st.columns(larguras)
+        c[0].markdown(f'<div class="{classe}">{_esc(sol)}</div>', unsafe_allow_html=True)
+        c[1].markdown(f'<div class="{classe}">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
+        c[2].markdown(f'<div class="{classe}">{_esc(l["tipo"])}</div>', unsafe_allow_html=True)
+        c[3].markdown(f'<div class="{classe}">{_esc(l["data_tramite"])}</div>', unsafe_allow_html=True)
+
+        if sol == atual and andamento:
+            # Em andamento: pode reabrir o SCAE (sem reiniciar o tempo) e clicar Feito
+            with c[4]:
+                st.link_button("Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                st.markdown(f'<div class="hub-fila-run">⏱ desde {andamento["inicio"][11:16]}</div>',
+                            unsafe_allow_html=True)
+            c[5].button("Feito", key=f"feito_{sol_id}", type="primary",
+                        on_click=concluir_analise, args=(colab, sol), use_container_width=True)
+        elif sol == atual:
+            info = {k: l[k] for k in ("solicitacao", "ligacao", "tipo", "cidade", "data_tramite")}
+            with c[4]:
+                with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
+                    st.link_button("Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                if JS_OK:
+                    # Apertado pelo JS quando o link e clicado (marca o inicio)
+                    st.button("Iniciar", key=f"iniciar_{sol_id}",
+                              on_click=iniciar_analise, args=(colab, info))
+                else:
+                    st.button("Iniciar tempo", key=f"iniciarvis_{sol_id}",
+                              on_click=iniciar_analise, args=(colab, info),
+                              use_container_width=True)
+            c[5].button("Feito", key=f"feito_{sol_id}", disabled=True, use_container_width=True,
+                        help="Clique em Abrir SCAE primeiro")
+        elif feita:
+            c[5].markdown(f'<div class="hub-fila-ok">✓ {fmt_duracao(feitas[sol])}</div>',
+                          unsafe_allow_html=True)
+
+    if len(linhas) > len(janela):
+        st.caption(f"Mostrando {ini + 1}–{ini + len(janela)} de {len(linhas)} OS. "
+                   "A lista completa está no Excel abaixo.")
+
+
+def fmt_duracao(segundos):
+    """125 -> '2min 05s'; 3700 -> '1h 01min'."""
+    if segundos is None:
+        return "-"
+    segundos = int(segundos)
+    h, resto = divmod(segundos, 3600)
+    m, s = divmod(resto, 60)
+    if h:
+        return f"{h}h {m:02d}min"
+    if m:
+        return f"{m}min {s:02d}s"
+    return f"{s}s"
 
 
 def limpar_redistribuicao(ausente):
@@ -2213,6 +2437,23 @@ with tab_acomp:
                 showlegend=False,
             ))
 
+            # Dia filtrado (guardado no session_state): barrinha branca vertical
+            # e ponto branco, desenhados pelo proprio grafico. A selecao do
+            # Plotly some quando outro filtro redesenha o grafico; isto nao.
+            dia_marcado = (st.session_state.get("dia_tramite_sel")
+                           if st.session_state.get("dia_tramite_chave") == chart_key else None)
+            pos_marcado = next((k for k, d in enumerate(os_dia_df["Data"]) if d == dia_marcado), None)
+            if pos_marcado is not None:
+                fig_os_dia.add_shape(
+                    type="line", x0=pos_marcado, x1=pos_marcado, y0=0, y1=1, yref="paper",
+                    line=dict(color="rgba(255,255,255,0.85)", width=2), layer="below",
+                )
+                fig_os_dia.add_trace(go.Scatter(
+                    x=[pos_marcado], y=[qtd.iloc[pos_marcado]], mode="markers",
+                    marker=dict(size=15, color="#FFFFFF", line=dict(color="#0A1628", width=2)),
+                    hoverinfo="skip", showlegend=False,
+                ))
+
             estilo_grafico(
                 fig_os_dia,
                 margin=dict(l=0, r=0, t=16, b=0),
@@ -2249,7 +2490,9 @@ with tab_acomp:
             # na selecao do grafico: assim ele continua valendo quando outro
             # filtro (ex.: clique num tipo de servico) redesenha o grafico.
             datas_graf = list(os_dia_df["Data"])
-            assinatura = (tuple(datas_graf), tuple(int(q) for q in qtd))
+            # A assinatura inclui o dia marcado: quando a barrinha aparece, o
+            # grafico muda e a selecao vazia que vem disso nao apaga o dia.
+            assinatura = (tuple(datas_graf), tuple(int(q) for q in qtd), dia_marcado)
             st.plotly_chart(
                 fig_os_dia,
                 use_container_width=True,
@@ -2415,30 +2658,36 @@ with tab_acomp:
                                   dias_em_aberto(df_display["Data Tramite"]).astype("Int64"))
             df_display = df_display.sort_values("Data Tramite", ascending=True)
 
+            if not is_todos:
+                # Colaborador escolhido: fila de analise com Abrir SCAE / Feito
+                titulo_tabela = titulo_tabela.replace("Detalhamento", "Fila de análise", 1)
             st.markdown(panel_header(
                 titulo_tabela, "table", f"{fmt_int(len(df_display))} OS",
             ), unsafe_allow_html=True)
 
-            for col in ["Data Tramite", "Data Pedido"]:
-                if col in df_display.columns:
-                    df_display[col] = df_display[col].dt.strftime("%d/%m/%Y %H:%M")
+            if not is_todos:
+                fila_de_analise(df_dia, selected_colab)
+            else:
+                for col in ["Data Tramite", "Data Pedido"]:
+                    if col in df_display.columns:
+                        df_display[col] = df_display[col].dt.strftime("%d/%m/%Y %H:%M")
 
-            tabela = df_display
-            if "Dias em aberto" in df_display.columns:
-                # Devolucao de Valores: cor pelo prazo de 10 dias; os demais, 5 dias
-                limites = pd.Series(ATRASO_LIMITE, index=df_dia.index)
-                limites[eh_devolucao(df_dia)] = PRAZO_DEVOLUCAO
-                tabela = df_display.style.apply(
-                    lambda col: [estilo_celula_atraso(v, limites.get(i, ATRASO_LIMITE))
-                                 for i, v in col.items()],
-                    subset=["Dias em aberto"],
+                tabela = df_display
+                if "Dias em aberto" in df_display.columns:
+                    # Devolucao de Valores: cor pelo prazo de 10 dias; os demais, 5 dias
+                    limites = pd.Series(ATRASO_LIMITE, index=df_dia.index)
+                    limites[eh_devolucao(df_dia)] = PRAZO_DEVOLUCAO
+                    tabela = df_display.style.apply(
+                        lambda col: [estilo_celula_atraso(v, limites.get(i, ATRASO_LIMITE))
+                                     for i, v in col.items()],
+                        subset=["Dias em aberto"],
+                    )
+                st.dataframe(
+                    tabela,
+                    use_container_width=True,
+                    height=min(38 + 4 * 35, 38 + len(df_display) * 35),
+                    hide_index=True,
                 )
-            st.dataframe(
-                tabela,
-                use_container_width=True,
-                height=min(38 + 4 * 35, 38 + len(df_display) * 35),
-                hide_index=True,
-            )
 
             excel_data = to_excel_download(df_dia)
             label_parts = ["Baixar Excel"]
@@ -2744,8 +2993,9 @@ if st.session_state.is_admin:
             unsafe_allow_html=True,
         )
 
-        tab_overview, tab_encerradas, tab_absence, tab_audit = st.tabs(
-            ["Visao Geral", "Encerradas", "Cobertura de Ausencias", "Historico / Auditoria"]
+        tab_overview, tab_encerradas, tab_absence, tab_tempos, tab_audit = st.tabs(
+            ["Visao Geral", "Encerradas", "Cobertura de Ausencias", "Tempos de Análise",
+             "Historico / Auditoria"]
         )
 
         # -----------------------------------------------------------------------
@@ -2969,6 +3219,70 @@ if st.session_state.is_admin:
         # -----------------------------------------------------------------------
         # Tab: Historico / Auditoria
         # -----------------------------------------------------------------------
+        # -----------------------------------------------------------------------
+        # Tab: Tempos de Analise (botoes Abrir SCAE / Feito da fila)
+        # -----------------------------------------------------------------------
+        with tab_tempos:
+            st.markdown(panel_header("Tempos de Análise", "alarm", variante="tab"),
+                        unsafe_allow_html=True)
+            st.caption("Tempo entre o clique em Abrir SCAE e o clique em Feito, por OS. "
+                       "Os registros somem quando o app reinicia (commit ou app dormindo): "
+                       "baixe o Excel no fim do dia e salve na pasta do OneDrive.")
+            df_t = pd.DataFrame(load_tempos())
+            if df_t.empty:
+                st.info("Nenhuma análise registrada ainda.")
+            else:
+                feitas_t = df_t[df_t["duracao_seg"].notna()].copy()
+                abertas_t = df_t[df_t["duracao_seg"].isna()]
+                c1, c2, c3 = st.columns(3)
+                c1.metric("OS analisadas", fmt_int(len(feitas_t)))
+                c2.metric("Em andamento agora", fmt_int(len(abertas_t)))
+                c3.metric("Tempo mediano por OS",
+                          fmt_duracao(feitas_t["duracao_seg"].median()) if len(feitas_t) else "-")
+
+                if len(feitas_t):
+                    # Mediana: alguem que esqueceu a OS aberta nao distorce o numero
+                    def _resumo(col):
+                        g = feitas_t.groupby(col)["duracao_seg"]
+                        r = pd.DataFrame({
+                            "OS": g.size(),
+                            "Tempo mediano": g.median().map(fmt_duracao),
+                            "Tempo médio": g.mean().map(fmt_duracao),
+                            "Mais rápida": g.min().map(fmt_duracao),
+                            "Mais demorada": g.max().map(fmt_duracao),
+                        })
+                        return r.sort_values("OS", ascending=False).reset_index()
+
+                    st.markdown('<p class="hub-label">Por tipo de solicitação</p>', unsafe_allow_html=True)
+                    st.dataframe(_resumo("tipo").rename(columns={"tipo": "Tipo de Solicitação"}),
+                                 use_container_width=True, hide_index=True)
+                    st.markdown('<p class="hub-label">Por colaborador</p>', unsafe_allow_html=True)
+                    st.dataframe(_resumo("colaborador").rename(columns={"colaborador": "Colaborador"}),
+                                 use_container_width=True, hide_index=True)
+
+                st.markdown('<p class="hub-label">Registros</p>', unsafe_allow_html=True)
+                registros_t = df_t.rename(columns={
+                    "colaborador": "Colaborador", "solicitacao": "Nº da Solicitação",
+                    "ligacao": "Nº Ligação", "tipo": "Tipo de Solicitação", "cidade": "Cidade",
+                    "data_tramite": "Data Trâmite", "inicio": "Início", "fim": "Fim",
+                    "duracao_seg": "Duração (s)",
+                })
+                registros_t["Duração"] = registros_t["Duração (s)"].map(
+                    lambda v: fmt_duracao(v) if pd.notna(v) else "em andamento")
+                registros_t = registros_t.sort_values("Início", ascending=False)
+                st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
+
+                buf_t = BytesIO()
+                registros_t.to_excel(buf_t, index=False)
+                st.download_button(
+                    "Baixar tempos (Excel)",
+                    data=buf_t.getvalue(),
+                    file_name=f"tempos_analise_{datetime.now(BR_TZ).strftime('%Y%m%d_%H%M')}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key="btn_baixar_tempos",
+                    use_container_width=True,
+                )
+
         with tab_audit:
             st.markdown(panel_header("Histórico / Auditoria", "history", variante="tab"),
                         unsafe_allow_html=True)
