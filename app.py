@@ -503,7 +503,8 @@ def concluir_analise(colab, solicitacao):
         save_tempos(registros)
 
 
-FILA_MAX_LINHAS = 50  # linhas mostradas na fila (o resto vai no Excel)
+FILA_ALTURA = 720  # ~20 linhas visiveis; o resto com a barra de rolagem
+FILA_COLUNAS = [1.1, 1.1, 2.8, 1.1, 1.5, 1.3]  # mesma proporcao no HTML e no st.columns
 
 
 def _id_html(valor):
@@ -511,24 +512,153 @@ def _id_html(valor):
     return re.sub(r"[^A-Za-z0-9]", "", _chave_os(valor))
 
 
+def solicitacoes_feitas(colab):
+    """Nº das solicitacoes que o colaborador ja marcou como Feito."""
+    return {r["solicitacao"] for r in load_tempos()
+            if r.get("colaborador") == colab and r.get("fim")}
+
+
+def _fila_css():
+    st.markdown(
+        """
+        <style>
+        [class*="st-key-iniciar_"] { display: none !important; }
+        /* Moldura da tabela (como o Detalhamento antigo) */
+        .st-key-hub_fila {
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-radius: 14px;
+            overflow: hidden;
+            gap: 0 !important;
+            background: rgba(255, 255, 255, 0.02);
+        }
+        /* Corpo rolavel: cresce ate ~20 linhas e depois rola (sem sobrar espaco) */
+        [data-testid="stLayoutWrapper"]:has(> .st-key-hub_fila_corpo) {
+            height: auto !important;
+            max-height: 720px;
+        }
+        .st-key-hub_fila_corpo {
+            height: auto !important;
+            max-height: 720px;
+            flex: 0 1 auto !important;
+            overflow-y: auto;
+            gap: 0 !important;
+        }
+        .hub-fila-grid {
+            display: grid;
+            grid-template-columns: 1.1fr 1.1fr 2.8fr 1.1fr 1.5fr 1.3fr;
+            column-gap: 1rem;
+            align-items: center;
+            padding: 0 14px;
+            min-height: 36px;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.88);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .hub-fila-grid > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .hub-fila-cab {
+            min-height: 38px;
+            background: rgba(255, 255, 255, 0.06);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.55);
+        }
+        .hub-fila-feita { color: rgba(255, 255, 255, 0.36); }
+        .hub-fila-atrasada { color: #FF6B6B; font-weight: 700; }
+        .hub-fila-feita .hub-fila-atrasada { color: rgba(255, 107, 107, 0.45); }
+        .hub-fila-ok { color: #00D4AA; font-weight: 700; font-size: 12px; }
+        .hub-fila-run { color: #FFD43B; font-weight: 700; font-size: 12px; }
+        /* Linha da proxima OS (com os botoes) */
+        .st-key-hub_fila_atual {
+            background: rgba(0, 212, 170, 0.08);
+            border-left: 3px solid #00D4AA;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            padding: 6px 14px 6px 11px;
+        }
+        .st-key-hub_fila_atual [data-testid="stHorizontalBlock"] { align-items: center; }
+        .hub-fila-cel { font-size: 13px; color: rgba(255, 255, 255, 0.95); font-weight: 600; }
+        /* Botao Abrir SCAE: contorno verde-agua */
+        .st-key-hub_fila_atual [data-testid="stLinkButton"] a {
+            background: rgba(0, 212, 170, 0.10) !important;
+            border: 1px solid rgba(0, 212, 170, 0.6) !important;
+            color: #00D4AA !important;
+            border-radius: 10px !important;
+            font-weight: 700 !important;
+            min-height: 34px;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .st-key-hub_fila_atual [data-testid="stLinkButton"] a:hover {
+            background: rgba(0, 212, 170, 0.22) !important;
+            border-color: #00D4AA !important;
+        }
+        .st-key-hub_fila_atual [data-testid="stLinkButton"] a p { color: inherit !important; }
+        /* Botao Feito: cheio quando liberado, tracejado quando bloqueado */
+        .st-key-hub_fila_atual [class*="st-key-feito_"] button,
+        [class*="st-key-feito_"] button {
+            border-radius: 10px !important;
+            font-weight: 700 !important;
+            min-height: 34px;
+        }
+        [class*="st-key-feito_"] button:not(:disabled) {
+            background: #00D4AA !important;
+            border: 1px solid #00D4AA !important;
+            color: #0F2044 !important;
+        }
+        [class*="st-key-feito_"] button:not(:disabled):hover {
+            background: #19e6bd !important;
+            box-shadow: 0 0 0 3px rgba(0, 212, 170, 0.25);
+        }
+        [class*="st-key-feito_"] button:not(:disabled) p { color: #0F2044 !important; }
+        [class*="st-key-feito_"] button:disabled {
+            background: transparent !important;
+            border: 1px dashed rgba(255, 255, 255, 0.18) !important;
+            color: rgba(255, 255, 255, 0.3) !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _fila_linha_html(l, feitas):
+    """Uma linha comum da fila (sem botoes), em HTML."""
+    feita = l["solicitacao"] in feitas
+    classe = "hub-fila-grid hub-fila-feita" if feita else "hub-fila-grid"
+    data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
+            if l["atrasada"] else _esc(l["data"]))
+    status = f'<span class="hub-fila-ok">✓ {fmt_duracao(feitas[l["solicitacao"]])}</span>' if feita else ""
+    return (f'<div class="{classe}"><div>{_esc(l["solicitacao"])}</div><div>{_esc(l["ligacao"])}</div>'
+            f'<div title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div><div>{data}</div><div></div>'
+            f'<div>{status}</div></div>')
+
+
 def fila_de_analise(df_fila, colab):
-    """Fila do colaborador no lugar do Detalhamento: Nº Solicitacao, Nº Ligacao,
-    Tipo e Data Tramite, com 'Abrir SCAE' (inicia o tempo) e 'Feito' (encerra)
-    so na proxima OS da fila (Data Tramite mais antiga). Uma OS por vez."""
+    """Detalhamento do colaborador: Nº Solicitacao, Nº Ligacao, Tipo e Data
+    Tramite (vermelha quando atrasada, como no grafico), com 'Abrir SCAE'
+    (inicia o tempo) e 'Feito' (encerra) so na proxima OS da fila (Data Tramite
+    mais antiga). Uma OS por vez. Moldura com ~20 linhas e barra de rolagem."""
     regs = [r for r in load_tempos() if r.get("colaborador") == colab]
     andamento = next((r for r in reversed(regs) if not r.get("fim")), None)
     feitas = {r["solicitacao"]: r.get("duracao_seg") for r in regs if r.get("fim")}
 
     df_ord = df_fila.sort_values("Data Tramite", ascending=True)
     cidades = cidades_das_os(df_ord)
+    idades = dias_em_aberto(df_ord["Data Tramite"])
+    dev = eh_devolucao(df_ord)
     linhas = []
     for idx, row in df_ord.iterrows():
         dt = row.get("Data Tramite")
+        limite = PRAZO_DEVOLUCAO if bool(dev.get(idx, False)) else ATRASO_LIMITE
+        idade = idades.get(idx)
         linhas.append({
             "solicitacao": _chave_os(row.get("Nº da Solicitação")),
             "ligacao": _chave_os(row.get("Nº Ligação")),
             "tipo": str(row.get("Tipo de Solicitação") or ""),
             "data_tramite": dt.strftime("%d/%m/%Y %H:%M") if pd.notna(dt) else "",
+            "data": dt.strftime("%d/%m/%Y") if pd.notna(dt) else "",
+            "atrasada": bool(pd.notna(idade) and idade > limite),
             "cidade": cidades.get(idx, ""),
         })
 
@@ -538,18 +668,7 @@ def fila_de_analise(df_fila, colab):
     else:
         atual = next((l["solicitacao"] for l in linhas if l["solicitacao"] not in feitas), None)
 
-    st.markdown(
-        """
-        <style>
-        [class*="st-key-iniciar_"] { display: none !important; }
-        .hub-fila-cel { font-size: 13px; color: rgba(255,255,255,0.88); padding-top: 8px; }
-        .hub-fila-cel--feita { color: rgba(255,255,255,0.38); }
-        .hub-fila-ok { font-size: 12px; font-weight: 700; color: #00D4AA; padding-top: 8px; }
-        .hub-fila-run { font-size: 12px; font-weight: 700; color: #FFD43B; padding-top: 8px; }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    _fila_css()
 
     # Analise aberta de uma OS que nao esta na lista (outro filtro/dia): aviso + Feito
     if andamento and not any(l["solicitacao"] == atual for l in linhas):
@@ -559,64 +678,60 @@ def fila_de_analise(df_fila, colab):
             f"(ligação {andamento.get('ligacao', '')}) desde {andamento['inicio'][11:16]}. "
             "Clique em Feito quando terminar."
         )
-        c2.button("Feito", key=f"feito_{_id_html(atual)}", type="primary",
+        c2.button("✓ Feito", key=f"feito_{_id_html(atual)}",
                   on_click=concluir_analise, args=(colab, atual), use_container_width=True)
 
-    # Janela de linhas: comeca um pouco antes da proxima da fila
-    idx_atual = next((i for i, l in enumerate(linhas) if l["solicitacao"] == atual), 0)
-    ini = max(0, idx_atual - 3)
-    janela = linhas[ini:ini + FILA_MAX_LINHAS]
-    larguras = [1.1, 1.1, 2.8, 1.3, 1.4, 1.1]
+    pos_atual = next((i for i, l in enumerate(linhas) if l["solicitacao"] == atual), None)
+    antes = linhas if pos_atual is None else linhas[:pos_atual]
+    depois = [] if pos_atual is None else linhas[pos_atual + 1:]
 
-    cab = st.columns(larguras)
-    for c, t in zip(cab, ["Nº Solicitação", "Nº Ligação", "Tipo de Solicitação",
-                          "Data Trâmite", "SCAE", "Status"]):
-        c.markdown(
-            '<div style="font-size:11px;font-weight:700;letter-spacing:0.04em;'
-            f'text-transform:uppercase;color:rgba(255,255,255,0.5);">{t}</div>',
+    with st.container(key="hub_fila"):
+        st.markdown(
+            '<div class="hub-fila-grid hub-fila-cab"><div>Nº Solicitação</div><div>Nº Ligação</div>'
+            '<div>Tipo de Solicitação</div><div>Data Trâmite</div><div>SCAE</div><div>Status</div></div>',
             unsafe_allow_html=True,
         )
-
-    for l in janela:
-        sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
-        feita = sol in feitas
-        classe = "hub-fila-cel hub-fila-cel--feita" if feita else "hub-fila-cel"
-        c = st.columns(larguras)
-        c[0].markdown(f'<div class="{classe}">{_esc(sol)}</div>', unsafe_allow_html=True)
-        c[1].markdown(f'<div class="{classe}">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
-        c[2].markdown(f'<div class="{classe}">{_esc(l["tipo"])}</div>', unsafe_allow_html=True)
-        c[3].markdown(f'<div class="{classe}">{_esc(l["data_tramite"])}</div>', unsafe_allow_html=True)
-
-        if sol == atual and andamento:
-            # Em andamento: pode reabrir o SCAE (sem reiniciar o tempo) e clicar Feito
-            with c[4]:
-                st.link_button("Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
-                st.markdown(f'<div class="hub-fila-run">⏱ desde {andamento["inicio"][11:16]}</div>',
+        with st.container(height=FILA_ALTURA, border=False, key="hub_fila_corpo"):
+            if antes:
+                st.markdown("".join(_fila_linha_html(l, feitas) for l in antes),
                             unsafe_allow_html=True)
-            c[5].button("Feito", key=f"feito_{sol_id}", type="primary",
-                        on_click=concluir_analise, args=(colab, sol), use_container_width=True)
-        elif sol == atual:
-            info = {k: l[k] for k in ("solicitacao", "ligacao", "tipo", "cidade", "data_tramite")}
-            with c[4]:
-                with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
-                    st.link_button("Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
-                if JS_OK:
-                    # Apertado pelo JS quando o link e clicado (marca o inicio)
-                    st.button("Iniciar", key=f"iniciar_{sol_id}",
-                              on_click=iniciar_analise, args=(colab, info))
-                else:
-                    st.button("Iniciar tempo", key=f"iniciarvis_{sol_id}",
-                              on_click=iniciar_analise, args=(colab, info),
-                              use_container_width=True)
-            c[5].button("Feito", key=f"feito_{sol_id}", disabled=True, use_container_width=True,
-                        help="Clique em Abrir SCAE primeiro")
-        elif feita:
-            c[5].markdown(f'<div class="hub-fila-ok">✓ {fmt_duracao(feitas[sol])}</div>',
-                          unsafe_allow_html=True)
-
-    if len(linhas) > len(janela):
-        st.caption(f"Mostrando {ini + 1}–{ini + len(janela)} de {len(linhas)} OS. "
-                   "A lista completa está no Excel abaixo.")
+            if pos_atual is not None:
+                l = linhas[pos_atual]
+                sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
+                with st.container(key="hub_fila_atual"):
+                    c = st.columns(FILA_COLUNAS)
+                    data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
+                            if l["atrasada"] else _esc(l["data"]))
+                    c[0].markdown(f'<div class="hub-fila-cel">{_esc(sol)}</div>', unsafe_allow_html=True)
+                    c[1].markdown(f'<div class="hub-fila-cel">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
+                    c[2].markdown(f'<div class="hub-fila-cel">{_esc(l["tipo"])}</div>', unsafe_allow_html=True)
+                    c[3].markdown(f'<div class="hub-fila-cel">{data}</div>', unsafe_allow_html=True)
+                    if andamento:
+                        # Em andamento: pode reabrir o SCAE (sem reiniciar o tempo) e clicar Feito
+                        with c[4]:
+                            st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                            st.markdown(f'<div class="hub-fila-run">⏱ desde {andamento["inicio"][11:16]}</div>',
+                                        unsafe_allow_html=True)
+                        c[5].button("✓ Feito", key=f"feito_{sol_id}",
+                                    on_click=concluir_analise, args=(colab, sol), use_container_width=True)
+                    else:
+                        info = {k: l[k] for k in ("solicitacao", "ligacao", "tipo", "cidade", "data_tramite")}
+                        with c[4]:
+                            with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
+                                st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                            if JS_OK:
+                                # Apertado pelo JS quando o link e clicado (marca o inicio)
+                                st.button("Iniciar", key=f"iniciar_{sol_id}",
+                                          on_click=iniciar_analise, args=(colab, info))
+                            else:
+                                st.button("Iniciar tempo", key=f"iniciarvis_{sol_id}",
+                                          on_click=iniciar_analise, args=(colab, info),
+                                          use_container_width=True)
+                        c[5].button("✓ Feito", key=f"feito_{sol_id}", disabled=True,
+                                    use_container_width=True, help="Clique em Abrir SCAE primeiro")
+            if depois:
+                st.markdown("".join(_fila_linha_html(l, feitas) for l in depois),
+                            unsafe_allow_html=True)
 
 
 def fmt_duracao(segundos):
@@ -1484,7 +1599,6 @@ def build_mapa(df_src, foco, modo):
     novo = hasattr(go, "Choroplethmap")  # Plotly 5.24+ (MapLibre); senao Mapbox
     Choro = go.Choroplethmap if novo else go.Choroplethmapbox
     Pontos = go.Scattermap if novo else go.Scattermapbox
-    Calor = go.Densitymap if novo else go.Densitymapbox
 
     def municipios(cods, **kw):
         """Camada de municipios (codarea) sobre o mapa de ruas."""
@@ -1577,54 +1691,6 @@ def build_mapa(df_src, foco, modo):
         total_meu = sum(cod_os.get(c, 0) for c in meus)
         return (finaliza(fig, center, zoom),
                 f"{curto}: {len(meus)} cidades, {total_meu} OS")
-
-    # ---- Visao Todos: mapa de calor (onde ha mais OS em aberto)
-    # Duas camadas: (1) toda cidade com OS pintada na cor do calor dela, para
-    # nenhuma ficar sem cor; (2) um brilho por cima que soma cidades vizinhas.
-    # A escala e logaritmica: sem isso, poucas cidades com centenas de OS
-    # "apagavam" as cidades com 1 a 10 OS.
-    if modo == "Mapa de calor":
-        com_os = [c for c, n in cod_os.items() if n]
-        if not com_os:
-            return None, "Nenhuma OS em aberto para o mapa de calor."
-        escala_calor = [
-            [0.0, "#1c5cab"],
-            [0.25, "#1f9aa6"],
-            [0.5, "#00D4AA"],
-            [0.72, "#FFD43B"],
-            [0.88, "#FF9F43"],
-            [1.0, "#FF6B6B"],
-        ]
-        maior = max(cod_os[c] for c in com_os)
-        marcas = [m for m in (1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500) if m <= maior]
-        if marcas[-1] != maior:
-            marcas.append(maior)
-        cd = [[cod_to_nome[c], cod_colab.get(c, "").split("(")[0].strip() or "Sem responsável",
-               cod_os[c]] for c in com_os]
-        fig = go.Figure([base])
-        fig.add_trace(municipios(
-            com_os, z=[math.log10(cod_os[c]) for c in com_os], customdata=cd,
-            colorscale=escala_calor, zmin=0, zmax=math.log10(maior) or 1,
-            marker=dict(opacity=0.62, line=dict(color="rgba(255,255,255,0.22)", width=0.4)),
-            colorbar=dict(
-                title=dict(text="OS", font=dict(color="#c3c2b7", size=11)),
-                tickvals=[math.log10(m) for m in marcas], ticktext=[fmt_int(m) for m in marcas],
-                tickfont=dict(color="#c3c2b7", size=11),
-                thickness=14, len=0.7, x=0.99, y=0.5, yanchor="middle", outlinewidth=0,
-            ),
-            hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS em aberto<extra></extra>",
-        ))
-        # Brilho: manchas onde ha concentracao (cidades vizinhas se somam)
-        pts = [c for c in com_os if c in centros]
-        if pts:
-            fig.add_trace(Calor(
-                lat=[centros[c][1] for c in pts], lon=[centros[c][0] for c in pts],
-                z=[math.log10(cod_os[c]) + 1 for c in pts], radius=22,
-                colorscale=[[0.0, "rgba(255,212,59,0)"], [0.5, "rgba(255,159,67,0.18)"],
-                            [1.0, "rgba(255,107,107,0.45)"]],
-                showscale=False, hoverinfo="skip", showlegend=False,
-            ))
-        return finaliza(fig), None
 
     # ---- Visao Todos: por responsavel (cada colaborador com sua cor)
     cor_de = mapa_cores()
@@ -2658,9 +2724,6 @@ with tab_acomp:
                                   dias_em_aberto(df_display["Data Tramite"]).astype("Int64"))
             df_display = df_display.sort_values("Data Tramite", ascending=True)
 
-            if not is_todos:
-                # Colaborador escolhido: fila de analise com Abrir SCAE / Feito
-                titulo_tabela = titulo_tabela.replace("Detalhamento", "Fila de análise", 1)
             st.markdown(panel_header(
                 titulo_tabela, "table", f"{fmt_int(len(df_display))} OS",
             ), unsafe_allow_html=True)
@@ -2689,7 +2752,14 @@ with tab_acomp:
                     hide_index=True,
                 )
 
-            excel_data = to_excel_download(df_dia)
+            # Excel so com o que esta em aberto: tira as OS que o colaborador ja
+            # marcou como Feito (mesmo formato e colunas de antes)
+            df_excel = df_dia
+            if not is_todos:
+                feitas_excel = solicitacoes_feitas(selected_colab)
+                if feitas_excel:
+                    df_excel = df_dia[~df_dia["Nº da Solicitação"].map(_chave_os).isin(feitas_excel)]
+            excel_data = to_excel_download(df_excel)
             label_parts = ["Baixar Excel"]
             if not is_todos:
                 label_parts.append(selected_colab.split("(")[0].strip())
@@ -2735,82 +2805,12 @@ with tab_mapa:
 
     col_filtro, col_mapa = st.columns([1, 3.6], gap="medium")
 
-    # Cabecalho do mapa + seletor do modo em pilulas (no canto direito do
-    # cabecalho, no estilo das abas). Montado antes do painel da esquerda,
-    # porque a lista da esquerda depende do modo escolhido.
+    # Cabecalho do mapa (o Mapa de calor foi retirado: so "Por responsavel")
+    modo_mapa = "Por responsavel"
     with col_mapa:
-        if is_todos:
-            st.markdown(panel_header("Mapa do Rio Grande do Sul", "map", variante="card"),
-                        unsafe_allow_html=True)
-            st.markdown(
-                """
-                <style>
-                [data-testid="stColumn"]:has(.st-key-modo_mapa) {
-                    position: relative;
-                }
-                .st-key-modo_mapa {
-                    position: absolute;
-                    top: 14px;
-                    right: 18px;
-                    width: auto !important;
-                    z-index: 5;
-                }
-                .st-key-modo_mapa [role="radiogroup"] {
-                    display: inline-flex;
-                    flex-wrap: nowrap;
-                    gap: 4px;
-                    padding: 4px;
-                    border-radius: 999px;
-                    background: rgba(255, 255, 255, 0.05);
-                    border: 1px solid rgba(255, 255, 255, 0.12);
-                }
-                .st-key-modo_mapa [role="radiogroup"] label {
-                    margin: 0 !important;
-                    padding: 6px 16px;
-                    border-radius: 999px;
-                    cursor: pointer;
-                    transition: background 0.15s ease;
-                }
-                .st-key-modo_mapa [role="radiogroup"] label:hover {
-                    background: rgba(255, 255, 255, 0.07);
-                }
-                /* esconde a bolinha do radio: fica so a pilula */
-                .st-key-modo_mapa [role="radiogroup"] label > div:first-child {
-                    display: none !important;
-                }
-                .st-key-modo_mapa [role="radiogroup"] label p {
-                    font-size: 13px !important;
-                    font-weight: 600 !important;
-                    color: rgba(255, 255, 255, 0.72) !important;
-                    white-space: nowrap;
-                }
-                .st-key-modo_mapa [role="radiogroup"] label:has(input:checked) {
-                    background: #00D4AA;
-                }
-                .st-key-modo_mapa [role="radiogroup"] label:has(input:checked) p {
-                    color: #0F2044 !important;
-                }
-                </style>
-                """,
-                unsafe_allow_html=True,
-            )
-            opcoes_mapa = ["Por responsavel", "Mapa de calor"]
-            # Quem estava com a opcao antiga ("Onde esta o atraso") volta para o padrao
-            if st.session_state.get("modo_mapa") not in opcoes_mapa:
-                st.session_state.pop("modo_mapa", None)
-            modo_mapa = st.radio(
-                "Modo do mapa",
-                opcoes_mapa,
-                format_func=lambda m: "Por responsável" if m == "Por responsavel" else m,
-                horizontal=True,
-                label_visibility="collapsed",
-                key="modo_mapa",
-            )
-        else:
-            st.markdown(panel_header("Mapa do Rio Grande do Sul", "map",
-                                     "Role para zoom · arraste para mover", variante="card"),
-                        unsafe_allow_html=True)
-            modo_mapa = "Por responsavel"
+        st.markdown(panel_header("Mapa do Rio Grande do Sul", "map",
+                                 "Role para zoom · arraste para mover", variante="card"),
+                    unsafe_allow_html=True)
 
     with col_filtro:
         resumo = mapa_resumo(df_mapa) if is_todos else []
@@ -2878,33 +2878,6 @@ with tab_mapa:
                               on_click=focar_responsavel_no_mapa, args=(nome_resp,))
             if foco_resp in COLABORADORES_ZONAS:
                 st.caption("Clique de novo no nome para voltar a ver todos.")
-        elif is_todos and modo_mapa == "Mapa de calor":
-            # Ranking das cidades mais quentes, com a mesma escala de cor do mapa
-            ranking = cidades_das_os(df_mapa)
-            ranking = ranking[ranking != ""].value_counts().head(15)
-            st.markdown(panel_header("Cidades com mais OS", "pin", "Top 15", variante="card"),
-                        unsafe_allow_html=True)
-            if ranking.empty:
-                st.caption("Nenhuma OS em aberto.")
-            else:
-                maior_rank = int(ranking.max())
-                paradas = ["#1c5cab", "#1f9aa6", "#00D4AA", "#FFD43B", "#FF9F43", "#FF6B6B"]
-                itens = []
-                for cidade, qtd in ranking.items():
-                    pos = math.log10(qtd) / math.log10(maior_rank) if maior_rank > 1 else 1.0
-                    k = min(int(pos * (len(paradas) - 1)), len(paradas) - 2)
-                    cor = mistura_cor(paradas[k], paradas[k + 1], pos * (len(paradas) - 1) - k)
-                    largura = qtd / maior_rank * 100
-                    itens.append(
-                        '<div style="padding:5px 0 7px 0;">'
-                        '<div style="display:flex;justify-content:space-between;gap:8px;">'
-                        f'<span style="color:rgba(255,255,255,0.86);font-size:12px;font-weight:600;">{_esc(cidade)}</span>'
-                        f'<span style="color:{cor};font-size:12px;font-weight:700;">{fmt_int(qtd)}</span></div>'
-                        '<div style="height:4px;border-radius:4px;background:rgba(255,255,255,0.07);margin-top:5px;">'
-                        f'<div style="height:4px;border-radius:4px;width:{largura:.1f}%;background:{cor};"></div>'
-                        '</div></div>'
-                    )
-                st.markdown("".join(itens), unsafe_allow_html=True)
         elif not is_todos:
             lista = cidades_do_colaborador(df_dia, selected_colab)
             st.markdown(panel_header("Suas cidades", "pin", str(len(lista)), variante="card"),
@@ -2974,8 +2947,6 @@ with tab_mapa:
                     },
                     key="mapa_rs",
                 )
-            if is_todos:
-                st.caption("Role para dar zoom · arraste para mover")
 
 
 # ===========================================================================
