@@ -621,6 +621,9 @@ def _fila_css():
             border-bottom: 1px solid rgba(255, 255, 255, 0.07);
         }
         .hub-fila-grid > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* Alinhamento como no Excel: Nº Solicitacao a esquerda, o resto no centro */
+        .hub-fila-grid > div:nth-child(n+2) { text-align: center; }
+        .hub-fila-centro { text-align: center; }
         /* O Streamlit puxa cada texto 16px para cima (margem negativa): aqui
            isso fazia a linha verde subir por cima do cabecalho */
         .st-key-hub_fila [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
@@ -660,8 +663,8 @@ def _fila_css():
             border-left: 3px solid #00D4AA;
         }
         [class*="st-key-hubrow_esp_"] {
-            background: rgba(255, 196, 61, 0.08);
-            border-left: 3px solid #FFC43D;
+            background: rgba(255, 255, 255, 0.06);
+            border-left: 3px solid #FFFFFF;
         }
         [class*="st-key-hubrow_"] > [data-testid="stElementContainer"],
         [class*="st-key-hubrow_"] > [data-testid="stLayoutWrapper"] {
@@ -683,9 +686,22 @@ def _fila_css():
         [class*="st-key-acoes_"] {
             display: flex !important;
             flex-direction: row !important;
-            gap: 8px !important;
+            gap: 12px !important;
             align-items: center;
         }
+        /* Icone no meio do botao (o rotulo e vazio: so o icone aparece) */
+        [class*="st-key-acoes_"] button > div {
+            justify-content: center !important;
+            width: 100%;
+            gap: 0 !important;
+        }
+        [class*="st-key-acoes_"] button > div > span {
+            justify-content: center !important;
+            width: 100%;
+            gap: 0 !important;  /* o espaco reservado ao rotulo (vazio) tirava o icone do centro */
+        }
+        [class*="st-key-acoes_"] button p { display: none !important; }
+        [class*="st-key-acoes_"] button [data-testid="stIconMaterial"] { margin: 0 !important; }
         [class*="st-key-acoes_"] > [data-testid="stElementContainer"] {
             width: auto !important;
             flex: 1 1 0;
@@ -734,30 +750,30 @@ def _fila_css():
             box-shadow: 0 6px 16px rgba(0, 212, 170, 0.25) !important;
         }
         [class*="st-key-feito_"] button:not(:disabled):hover { background: #19e6bd !important; }
-        /* Aguardando retorno: contorno amarelo; ativo (OS aguardando) = amarelo cheio */
+        /* Aguardando retorno: contorno branco; ativo (OS aguardando) = branco cheio */
         [class*="st-key-aguardar_"] button:not(:disabled) {
-            background: rgba(255, 196, 61, 0.10) !important;
-            border: 1.5px solid rgba(255, 196, 61, 0.7) !important;
-            color: #FFC43D !important;
+            background: rgba(255, 255, 255, 0.08) !important;
+            border: 1.5px solid rgba(255, 255, 255, 0.75) !important;
+            color: #FFFFFF !important;
         }
-        [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(255, 196, 61, 0.22) !important; }
+        [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(255, 255, 255, 0.18) !important; }
         [class*="st-key-aguardando_"] button,
         [class*="st-key-aguardando_"] button:disabled {
-            background: #FFC43D !important;
-            border: 1.5px solid #FFC43D !important;
+            background: #FFFFFF !important;
+            border: 1.5px solid #FFFFFF !important;
             color: #0F2044 !important;
             opacity: 1 !important;
             cursor: default !important;
         }
-        /* Encerrado por outro colaborador: contorno claro */
+        /* Encerrado por outro colaborador: vermelho */
         [class*="st-key-outro_"] button:not(:disabled) {
-            background: rgba(255, 255, 255, 0.06) !important;
-            border: 1.5px solid rgba(255, 255, 255, 0.35) !important;
-            color: rgba(255, 255, 255, 0.85) !important;
+            background: rgba(255, 107, 107, 0.10) !important;
+            border: 1.5px solid rgba(255, 107, 107, 0.75) !important;
+            color: #FF6B6B !important;
         }
         [class*="st-key-outro_"] button:not(:disabled):hover {
-            background: rgba(255, 255, 255, 0.14) !important;
-            border-color: rgba(255, 255, 255, 0.6) !important;
+            background: rgba(255, 107, 107, 0.22) !important;
+            border-color: #FF6B6B !important;
         }
         /* Botao bloqueado (antes de Abrir SCAE): tracejado e apagado */
         [class*="st-key-feito_"] button:disabled,
@@ -804,10 +820,11 @@ def _fila_linha_botoes(l, colab, modo):
     # Cada elemento abaixo vira uma celula da mesma grade das outras linhas
     with st.container(key=chave_linha):
         st.markdown(f'<div class="hub-fila-cel">{_esc(sol)}</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="hub-fila-cel">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
-        st.markdown(f'<div class="hub-fila-cel" title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div>',
+        st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{_esc(l["ligacao"])}</div>',
                     unsafe_allow_html=True)
-        st.markdown(f'<div class="hub-fila-cel">{data}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="hub-fila-cel hub-fila-centro" title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div>',
+                    unsafe_allow_html=True)
+        st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{data}</div>', unsafe_allow_html=True)
 
         # Coluna SCAE
         if modo == "vez":
