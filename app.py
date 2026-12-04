@@ -473,12 +473,39 @@ def save_tempos(registros):
         json.dump(registros, f, ensure_ascii=False, indent=2)
 
 
+def status_registro(r):
+    """Status de um registro de tempo: andamento, aguardando, feito ou outro.
+    (Registros antigos, sem 'status': com fim = feito; sem fim = andamento.)"""
+    status = r.get("status")
+    if isinstance(status, str) and status:
+        return status
+    fim = r.get("fim")
+    return "feito" if isinstance(fim, str) and fim else "andamento"
+
+
+def _agora_txt():
+    return datetime.now(BR_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _segundos_desde(inicio_txt):
+    inicio = datetime.strptime(inicio_txt, "%Y-%m-%d %H:%M:%S").replace(tzinfo=BR_TZ)
+    return max(0, int((datetime.now(BR_TZ) - inicio).total_seconds()))
+
+
+def _registro_os(registros, colab, solicitacao):
+    """Registro mais recente daquela OS do colaborador (ou None)."""
+    return next((r for r in reversed(registros)
+                 if r.get("colaborador") == colab and r.get("solicitacao") == solicitacao), None)
+
+
 def iniciar_analise(colab, os_info):
     """Botao 'Abrir SCAE': marca o inicio da analise da OS (uma por vez)."""
     with _trava_tempos():
         registros = load_tempos()
-        if any(r["colaborador"] == colab and not r.get("fim") for r in registros):
-            return  # ja tem uma em andamento: termina ela antes (botao Feito)
+        if any(r.get("colaborador") == colab and status_registro(r) == "andamento" for r in registros):
+            return  # ja tem uma em andamento: resolve ela antes
+        if _registro_os(registros, colab, os_info["solicitacao"]):
+            return  # OS ja aberta antes (aguardando retorno): nao conta tempo de novo
         registros.append({
             **os_info,
             "colaborador": colab,
@@ -486,27 +513,60 @@ def iniciar_analise(colab, os_info):
             "inicio": (datetime.now(BR_TZ) + timedelta(seconds=ATRASO_INICIO_SEG)).strftime("%Y-%m-%d %H:%M:%S"),
             "fim": None,
             "duracao_seg": None,
+            "status": "andamento",
         })
         save_tempos(registros)
 
 
 def concluir_analise(colab, solicitacao):
-    """Botao 'Feito': fecha a analise em andamento e grava o tempo gasto."""
+    """Botao 'Feito'. Em andamento: grava o tempo gasto. Aguardando retorno:
+    so fecha a OS (vale o tempo da primeira analise, ate o 'Aguardando')."""
     with _trava_tempos():
         registros = load_tempos()
-        for r in reversed(registros):
-            if (r["colaborador"] == colab and r["solicitacao"] == solicitacao
-                    and not r.get("fim")):
-                agora = datetime.now(BR_TZ)
-                inicio = datetime.strptime(r["inicio"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BR_TZ)
-                r["fim"] = agora.strftime("%Y-%m-%d %H:%M:%S")
-                r["duracao_seg"] = max(0, int((agora - inicio).total_seconds()))
-                break
+        r = _registro_os(registros, colab, solicitacao)
+        if r is None:
+            return
+        st_atual = status_registro(r)
+        if st_atual == "andamento":
+            r["duracao_seg"] = _segundos_desde(r["inicio"])
+        if st_atual in ("andamento", "aguardando"):
+            r["fim"] = _agora_txt()
+            r["status"] = "feito"
+            save_tempos(registros)
+
+
+def aguardar_retorno(colab, solicitacao):
+    """Botao 'Aguardando retorno': para o tempo (fica valendo o da primeira
+    analise), a OS continua aberta com os botoes e a fila anda."""
+    with _trava_tempos():
+        registros = load_tempos()
+        r = _registro_os(registros, colab, solicitacao)
+        if r is None or status_registro(r) != "andamento":
+            return
+        r["duracao_seg"] = _segundos_desde(r["inicio"])
+        r["aguardando_desde"] = _agora_txt()
+        r["status"] = "aguardando"
+        save_tempos(registros)
+
+
+def encerrado_por_outro(colab, os_info):
+    """Botao 'Encerrado por outro colaborador': fecha a OS sem contar tempo
+    e a fila anda (como o Feito)."""
+    with _trava_tempos():
+        registros = load_tempos()
+        r = _registro_os(registros, colab, os_info["solicitacao"])
+        if r is None:
+            r = {**os_info, "colaborador": colab, "inicio": None}
+            registros.append(r)
+        if status_registro(r) in ("feito", "outro"):
+            return
+        r["fim"] = _agora_txt()
+        r["duracao_seg"] = None  # sem tempo de analise
+        r["status"] = "outro"
         save_tempos(registros)
 
 
 FILA_ALTURA = 720  # ~20 linhas visiveis; o resto com a barra de rolagem
-FILA_COLUNAS = [1.1, 1.1, 2.8, 1.1, 1.5, 1.3]  # mesma proporcao no HTML e no st.columns
 
 
 def _id_html(valor):
@@ -515,9 +575,10 @@ def _id_html(valor):
 
 
 def solicitacoes_feitas(colab):
-    """Nº das solicitacoes que o colaborador ja marcou como Feito."""
+    """Nº das solicitacoes ja encerradas pelo colaborador no HOP (Feito ou
+    Encerrado por outro). Aguardando retorno continua em aberto."""
     return {r["solicitacao"] for r in load_tempos()
-            if r.get("colaborador") == colab and r.get("fim")}
+            if r.get("colaborador") == colab and status_registro(r) in ("feito", "outro")}
 
 
 def _fila_css():
@@ -545,11 +606,11 @@ def _fila_css():
             overflow-y: auto;
             gap: 0 !important;
         }
-        /* Mesma grade para cabecalho, linhas e a linha da vez: colunas alinhadas */
+        /* Mesma grade para cabecalho, linhas e linhas com botoes: colunas alinhadas */
         .hub-fila-grid,
-        .st-key-hub_fila_atual {
+        [class*="st-key-hubrow_"] {
             display: grid !important;
-            grid-template-columns: 1.1fr 1.1fr 2.8fr 1.1fr 1.5fr 1.3fr;
+            grid-template-columns: 1.1fr 1.1fr 2.6fr 1.1fr 1.4fr 1.6fr;
             column-gap: 1rem;
             row-gap: 0 !important;
             align-items: center;
@@ -582,28 +643,33 @@ def _fila_css():
             letter-spacing: 0.04em;
             text-transform: uppercase;
             color: rgba(255, 255, 255, 0.6);
-            position: relative;
-            z-index: 2;
         }
         .hub-fila-feita { color: rgba(255, 255, 255, 0.36); }
         .hub-fila-atrasada { color: #FF6B6B; font-weight: 700; }
         .hub-fila-feita .hub-fila-atrasada { color: rgba(255, 107, 107, 0.45); }
         .hub-fila-ok { color: #00D4AA; font-weight: 700; font-size: 14px; }
-        /* Linha da proxima OS (com os botoes): cada elemento vira uma celula da grade */
-        .st-key-hub_fila_atual {
+        .hub-fila-outro { color: rgba(255, 255, 255, 0.45); font-weight: 600; font-size: 13px; }
+        /* Linhas com botoes: a da vez (verde) e as aguardando retorno (amarelo) */
+        [class*="st-key-hubrow_"] {
             min-height: 58px;
             padding: 8px 16px 8px 13px;
             margin: 0 !important;
+        }
+        [class*="st-key-hubrow_vez_"] {
             background: rgba(0, 212, 170, 0.08);
             border-left: 3px solid #00D4AA;
         }
-        .st-key-hub_fila_atual > [data-testid="stElementContainer"],
-        .st-key-hub_fila_atual > [data-testid="stLayoutWrapper"] {
+        [class*="st-key-hubrow_esp_"] {
+            background: rgba(255, 196, 61, 0.08);
+            border-left: 3px solid #FFC43D;
+        }
+        [class*="st-key-hubrow_"] > [data-testid="stElementContainer"],
+        [class*="st-key-hubrow_"] > [data-testid="stLayoutWrapper"] {
             width: auto !important;
             min-width: 0;
             margin: 0 !important;
         }
-        .st-key-hub_fila_atual [data-testid="stLayoutWrapper"] > div { gap: 0 !important; }
+        [class*="st-key-hubrow_"] [data-testid="stLayoutWrapper"] > div { gap: 0 !important; }
         .hub-fila-cel {
             font-size: 15px;
             font-weight: 700;
@@ -612,11 +678,22 @@ def _fila_css():
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-        .st-key-hub_fila_atual [data-testid="stMarkdownContainer"] p { margin: 0; }
+        [class*="st-key-hubrow_"] [data-testid="stMarkdownContainer"] p { margin: 0; }
+        /* Os 3 botoes de icone lado a lado na coluna Status */
+        [class*="st-key-acoes_"] {
+            display: flex !important;
+            flex-direction: row !important;
+            gap: 8px !important;
+            align-items: center;
+        }
+        [class*="st-key-acoes_"] > [data-testid="stElementContainer"] {
+            width: auto !important;
+            flex: 1 1 0;
+            min-width: 0;
+        }
         /* Botoes: maiores e sem "levantar" ao clicar/passar o mouse */
-        .st-key-hub_fila_atual a,
-        .st-key-hub_fila_atual button,
-        [class*="st-key-feito_"] button {
+        [class*="st-key-hubrow_"] a,
+        [class*="st-key-hubrow_"] button {
             transform: none !important;
             transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
             min-height: 42px !important;
@@ -624,43 +701,71 @@ def _fila_css():
             font-size: 15px !important;
             font-weight: 700 !important;
         }
-        .st-key-hub_fila_atual a:hover, .st-key-hub_fila_atual a:active, .st-key-hub_fila_atual a:focus,
-        .st-key-hub_fila_atual button:hover, .st-key-hub_fila_atual button:active,
-        .st-key-hub_fila_atual button:focus {
+        [class*="st-key-hubrow_"] a:hover, [class*="st-key-hubrow_"] a:active, [class*="st-key-hubrow_"] a:focus,
+        [class*="st-key-hubrow_"] button:hover, [class*="st-key-hubrow_"] button:active,
+        [class*="st-key-hubrow_"] button:focus {
             transform: none !important;
             top: 0 !important;
         }
-        .st-key-hub_fila_atual a p, .st-key-hub_fila_atual button p {
+        [class*="st-key-hubrow_"] a p, [class*="st-key-hubrow_"] button p {
             font-size: 15px !important;
             font-weight: 700 !important;
         }
+        [class*="st-key-hubrow_"] button [data-testid="stIconMaterial"] {
+            font-size: 22px !important;
+        }
         /* Abrir SCAE: contorno verde-agua */
-        .st-key-hub_fila_atual [data-testid="stLinkButton"] a {
+        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a {
             background: rgba(0, 212, 170, 0.10) !important;
             border: 1.5px solid rgba(0, 212, 170, 0.7) !important;
             color: #00D4AA !important;
             box-shadow: none !important;
         }
-        .st-key-hub_fila_atual [data-testid="stLinkButton"] a:hover {
+        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a:hover {
             background: rgba(0, 212, 170, 0.22) !important;
             border-color: #00D4AA !important;
         }
-        .st-key-hub_fila_atual [data-testid="stLinkButton"] a p { color: inherit !important; }
-        /* Feito: cheio quando liberado, tracejado quando bloqueado */
+        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a p { color: inherit !important; }
+        /* Feito: verde cheio quando liberado */
         [class*="st-key-feito_"] button:not(:disabled) {
             background: #00D4AA !important;
             border: 1.5px solid #00D4AA !important;
             color: #0F2044 !important;
             box-shadow: 0 6px 16px rgba(0, 212, 170, 0.25) !important;
         }
-        [class*="st-key-feito_"] button:not(:disabled):hover {
-            background: #19e6bd !important;
+        [class*="st-key-feito_"] button:not(:disabled):hover { background: #19e6bd !important; }
+        /* Aguardando retorno: contorno amarelo; ativo (OS aguardando) = amarelo cheio */
+        [class*="st-key-aguardar_"] button:not(:disabled) {
+            background: rgba(255, 196, 61, 0.10) !important;
+            border: 1.5px solid rgba(255, 196, 61, 0.7) !important;
+            color: #FFC43D !important;
         }
-        [class*="st-key-feito_"] button:not(:disabled) p { color: #0F2044 !important; }
-        [class*="st-key-feito_"] button:disabled {
+        [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(255, 196, 61, 0.22) !important; }
+        [class*="st-key-aguardando_"] button,
+        [class*="st-key-aguardando_"] button:disabled {
+            background: #FFC43D !important;
+            border: 1.5px solid #FFC43D !important;
+            color: #0F2044 !important;
+            opacity: 1 !important;
+            cursor: default !important;
+        }
+        /* Encerrado por outro colaborador: contorno claro */
+        [class*="st-key-outro_"] button:not(:disabled) {
+            background: rgba(255, 255, 255, 0.06) !important;
+            border: 1.5px solid rgba(255, 255, 255, 0.35) !important;
+            color: rgba(255, 255, 255, 0.85) !important;
+        }
+        [class*="st-key-outro_"] button:not(:disabled):hover {
+            background: rgba(255, 255, 255, 0.14) !important;
+            border-color: rgba(255, 255, 255, 0.6) !important;
+        }
+        /* Botao bloqueado (antes de Abrir SCAE): tracejado e apagado */
+        [class*="st-key-feito_"] button:disabled,
+        [class*="st-key-aguardar_"] button:disabled,
+        [class*="st-key-outro_"] button:disabled {
             background: transparent !important;
             border: 1.5px dashed rgba(255, 255, 255, 0.2) !important;
-            color: rgba(255, 255, 255, 0.32) !important;
+            color: rgba(255, 255, 255, 0.3) !important;
             box-shadow: none !important;
         }
         </style>
@@ -669,26 +774,93 @@ def _fila_css():
     )
 
 
-def _fila_linha_html(l, feitas):
-    """Uma linha comum da fila (sem botoes), em HTML."""
-    feita = l["solicitacao"] in feitas
-    classe = "hub-fila-grid hub-fila-feita" if feita else "hub-fila-grid"
+def _fila_linha_html(l, regs_os):
+    """Uma linha sem botoes (feita, encerrada por outro ou ainda na fila)."""
+    r = regs_os.get(l["solicitacao"])
+    st_os = status_registro(r) if r else None
+    fechada = st_os in ("feito", "outro")
+    classe = "hub-fila-grid hub-fila-feita" if fechada else "hub-fila-grid"
     data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
             if l["atrasada"] else _esc(l["data"]))
-    status = f'<span class="hub-fila-ok">✓ {fmt_duracao(feitas[l["solicitacao"]])}</span>' if feita else ""
+    if st_os == "feito":
+        status = f'<span class="hub-fila-ok">✓ {fmt_duracao(r.get("duracao_seg"))}</span>'
+    elif st_os == "outro":
+        status = '<span class="hub-fila-outro">Encerrado por outro</span>'
+    else:
+        status = ""
     return (f'<div class="{classe}"><div>{_esc(l["solicitacao"])}</div><div>{_esc(l["ligacao"])}</div>'
             f'<div title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div><div>{data}</div><div></div>'
             f'<div>{status}</div></div>')
 
 
+def _fila_linha_botoes(l, colab, modo):
+    """Linha com botoes. modo: 'vez' (proxima da fila, ainda nao aberta),
+    'andamento' (aberta, tempo contando) ou 'aguardando' (tempo parado)."""
+    sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
+    info = {k: l[k] for k in ("solicitacao", "ligacao", "tipo", "cidade", "data_tramite")}
+    data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
+            if l["atrasada"] else _esc(l["data"]))
+    chave_linha = f"hubrow_esp_{sol_id}" if modo == "aguardando" else f"hubrow_vez_{sol_id}"
+    # Cada elemento abaixo vira uma celula da mesma grade das outras linhas
+    with st.container(key=chave_linha):
+        st.markdown(f'<div class="hub-fila-cel">{_esc(sol)}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="hub-fila-cel">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="hub-fila-cel" title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div>',
+                    unsafe_allow_html=True)
+        st.markdown(f'<div class="hub-fila-cel">{data}</div>', unsafe_allow_html=True)
+
+        # Coluna SCAE
+        if modo == "vez":
+            with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
+                st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                if JS_OK:
+                    # Apertado pelo JS quando o link e clicado (marca o inicio)
+                    st.button("Iniciar", key=f"iniciar_{sol_id}",
+                              on_click=iniciar_analise, args=(colab, info))
+                else:
+                    st.button("Iniciar tempo", key=f"iniciarvis_{sol_id}",
+                              on_click=iniciar_analise, args=(colab, info),
+                              use_container_width=True)
+        else:
+            # Ja aberta: reabrir o SCAE nao reinicia o tempo
+            st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+
+        # Coluna Status: Feito / Aguardando retorno / Encerrado por outro
+        with st.container(key=f"acoes_{sol_id}"):
+            st.button(" ", icon=":material/check:", key=f"feito_{sol_id}",
+                      disabled=(modo == "vez"), use_container_width=True,
+                      help="Feito" if modo != "vez" else "Feito (clique em Abrir SCAE primeiro)",
+                      on_click=concluir_analise, args=(colab, sol))
+            if modo == "aguardando":
+                st.button(" ", icon=":material/hourglass_empty:", key=f"aguardando_{sol_id}",
+                          disabled=True, use_container_width=True,
+                          help="Aguardando retorno (tempo parado)")
+            else:
+                st.button(" ", icon=":material/hourglass_empty:", key=f"aguardar_{sol_id}",
+                          disabled=(modo == "vez"), use_container_width=True,
+                          help="Aguardando retorno" if modo != "vez"
+                          else "Aguardando retorno (clique em Abrir SCAE primeiro)",
+                          on_click=aguardar_retorno, args=(colab, sol))
+            # So da para saber que outro encerrou depois de abrir a OS no SCAE
+            st.button(" ", icon=":material/how_to_reg:", key=f"outro_{sol_id}",
+                      disabled=(modo == "vez"), use_container_width=True,
+                      help="Encerrado por outro colaborador" if modo != "vez"
+                      else "Encerrado por outro colaborador (clique em Abrir SCAE primeiro)",
+                      on_click=encerrado_por_outro, args=(colab, info))
+
+
 def fila_de_analise(df_fila, colab):
     """Detalhamento do colaborador: Nº Solicitacao, Nº Ligacao, Tipo e Data
-    Tramite (vermelha quando atrasada, como no grafico), com 'Abrir SCAE'
-    (inicia o tempo) e 'Feito' (encerra) so na proxima OS da fila (Data Tramite
-    mais antiga). Uma OS por vez. Moldura com ~20 linhas e barra de rolagem."""
+    Tramite (vermelha quando atrasada, como no grafico). Na proxima OS da fila
+    (Data Tramite mais antiga): Abrir SCAE (inicia o tempo), Feito (encerra e
+    grava o tempo), Aguardando retorno (para o tempo, a OS fica aberta com os
+    botoes e a fila anda) e Encerrado por outro colaborador (fecha sem tempo).
+    Moldura com ~20 linhas e barra de rolagem."""
     regs = [r for r in load_tempos() if r.get("colaborador") == colab]
-    andamento = next((r for r in reversed(regs) if not r.get("fim")), None)
-    feitas = {r["solicitacao"]: r.get("duracao_seg") for r in regs if r.get("fim")}
+    regs_os = {}
+    for r in regs:  # o mais recente de cada OS
+        regs_os[r.get("solicitacao")] = r
+    andamento = next((r for r in reversed(regs) if status_registro(r) == "andamento"), None)
 
     df_ord = df_fila.sort_values("Data Tramite", ascending=True)
     cidades = cidades_das_os(df_ord)
@@ -709,27 +881,21 @@ def fila_de_analise(df_fila, colab):
             "cidade": cidades.get(idx, ""),
         })
 
-    # Proxima da fila: a em andamento, ou a mais antiga ainda nao feita
+    # A da vez: a em andamento, ou a mais antiga que ainda nao foi mexida
     if andamento:
-        atual = andamento["solicitacao"]
+        vez = andamento["solicitacao"]
     else:
-        atual = next((l["solicitacao"] for l in linhas if l["solicitacao"] not in feitas), None)
+        vez = next((l["solicitacao"] for l in linhas if l["solicitacao"] not in regs_os), None)
 
     _fila_css()
 
-    # Analise aberta de uma OS que nao esta na lista (outro filtro/dia): aviso + Feito
-    if andamento and not any(l["solicitacao"] == atual for l in linhas):
-        c1, c2 = st.columns([4, 1])
-        c1.warning(
+    # Analise aberta de uma OS que nao esta na lista (outro filtro/dia): aviso
+    if andamento and not any(l["solicitacao"] == vez for l in linhas):
+        st.warning(
             f"Análise em andamento: solicitação {andamento['solicitacao']} "
-            f"(ligação {andamento.get('ligacao', '')}). Clique em Feito quando terminar."
+            f"(ligação {andamento.get('ligacao', '')}). Ela está fora dos filtros atuais: "
+            "limpe os filtros para ver e encerrar."
         )
-        c2.button("✓ Feito", key=f"feito_{_id_html(atual)}",
-                  on_click=concluir_analise, args=(colab, atual), use_container_width=True)
-
-    pos_atual = next((i for i, l in enumerate(linhas) if l["solicitacao"] == atual), None)
-    antes = linhas if pos_atual is None else linhas[:pos_atual]
-    depois = [] if pos_atual is None else linhas[pos_atual + 1:]
 
     with st.container(key="hub_fila"):
         with st.container(height=FILA_ALTURA, border=False, key="hub_fila_corpo"):
@@ -740,43 +906,25 @@ def fila_de_analise(df_fila, colab):
                 '<div>Tipo de Solicitação</div><div>Data Trâmite</div><div>SCAE</div><div>Status</div></div>',
                 unsafe_allow_html=True,
             )
-            if antes:
-                st.markdown("".join(_fila_linha_html(l, feitas) for l in antes),
-                            unsafe_allow_html=True)
-            if pos_atual is not None:
-                l = linhas[pos_atual]
-                sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
-                data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
-                        if l["atrasada"] else _esc(l["data"]))
-                # Cada elemento abaixo vira uma celula da mesma grade das outras linhas
-                with st.container(key="hub_fila_atual"):
-                    st.markdown(f'<div class="hub-fila-cel">{_esc(sol)}</div>', unsafe_allow_html=True)
-                    st.markdown(f'<div class="hub-fila-cel">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
-                    st.markdown(f'<div class="hub-fila-cel" title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div>',
-                                unsafe_allow_html=True)
-                    st.markdown(f'<div class="hub-fila-cel">{data}</div>', unsafe_allow_html=True)
-                    if andamento:
-                        # Em andamento: pode reabrir o SCAE (sem reiniciar o tempo) e clicar Feito
-                        st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
-                        st.button("✓ Feito", key=f"feito_{sol_id}",
-                                  on_click=concluir_analise, args=(colab, sol), use_container_width=True)
-                    else:
-                        info = {k: l[k] for k in ("solicitacao", "ligacao", "tipo", "cidade", "data_tramite")}
-                        with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
-                            st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
-                            if JS_OK:
-                                # Apertado pelo JS quando o link e clicado (marca o inicio)
-                                st.button("Iniciar", key=f"iniciar_{sol_id}",
-                                          on_click=iniciar_analise, args=(colab, info))
-                            else:
-                                st.button("Iniciar tempo", key=f"iniciarvis_{sol_id}",
-                                          on_click=iniciar_analise, args=(colab, info),
-                                          use_container_width=True)
-                        st.button("✓ Feito", key=f"feito_{sol_id}", disabled=True,
-                                  use_container_width=True, help="Clique em Abrir SCAE primeiro")
-            if depois:
-                st.markdown("".join(_fila_linha_html(l, feitas) for l in depois),
-                            unsafe_allow_html=True)
+            bloco = []  # linhas sem botoes juntadas num so HTML (mais leve)
+            for l in linhas:
+                r = regs_os.get(l["solicitacao"])
+                st_os = status_registro(r) if r else None
+                if l["solicitacao"] == vez:
+                    modo = "andamento" if st_os == "andamento" else "vez"
+                elif st_os == "aguardando":
+                    modo = "aguardando"
+                else:
+                    modo = None
+                if modo is None:
+                    bloco.append(_fila_linha_html(l, regs_os))
+                    continue
+                if bloco:
+                    st.markdown("".join(bloco), unsafe_allow_html=True)
+                    bloco = []
+                _fila_linha_botoes(l, colab, modo)
+            if bloco:
+                st.markdown("".join(bloco), unsafe_allow_html=True)
 
 
 def fmt_duracao(segundos):
@@ -3248,12 +3396,19 @@ if st.session_state.is_admin:
             if df_t.empty:
                 st.info("Nenhuma análise registrada ainda.")
             else:
-                feitas_t = df_t[df_t["duracao_seg"].notna()].copy()
-                abertas_t = df_t[df_t["duracao_seg"].isna()]
-                c1, c2, c3 = st.columns(3)
-                c1.metric("OS analisadas", fmt_int(len(feitas_t)))
-                c2.metric("Em andamento agora", fmt_int(len(abertas_t)))
-                c3.metric("Tempo mediano por OS",
+                if "duracao_seg" not in df_t.columns:
+                    df_t["duracao_seg"] = None
+                df_t["_status"] = [status_registro(r) for r in df_t.to_dict("records")]
+                # Tempo vale so para as Feitas (inclui a 1a analise das que
+                # ficaram aguardando retorno); "Encerrado por outro" nao conta tempo
+                feitas_t = df_t[(df_t["_status"] == "feito") & df_t["duracao_seg"].notna()].copy()
+                feitas_t["duracao_seg"] = feitas_t["duracao_seg"].astype(float)
+                c1, c2, c3, c4, c5 = st.columns(5)
+                c1.metric("OS feitas", fmt_int(len(feitas_t)))
+                c2.metric("Em andamento", fmt_int(int((df_t["_status"] == "andamento").sum())))
+                c3.metric("Aguardando retorno", fmt_int(int((df_t["_status"] == "aguardando").sum())))
+                c4.metric("Encerradas por outro", fmt_int(int((df_t["_status"] == "outro").sum())))
+                c5.metric("Tempo mediano por OS",
                           fmt_duracao(feitas_t["duracao_seg"].median()) if len(feitas_t) else "-")
 
                 if len(feitas_t):
@@ -3277,15 +3432,18 @@ if st.session_state.is_admin:
                                  use_container_width=True, hide_index=True)
 
                 st.markdown('<p class="hub-label">Registros</p>', unsafe_allow_html=True)
-                registros_t = df_t.rename(columns={
+                nomes_status = {"andamento": "Em andamento", "aguardando": "Aguardando retorno",
+                                "feito": "Feito", "outro": "Encerrado por outro colaborador"}
+                registros_t = df_t.assign(Status=df_t["_status"].map(nomes_status)).drop(
+                    columns=["_status", "status", "aguardando_desde"], errors="ignore").rename(columns={
                     "colaborador": "Colaborador", "solicitacao": "Nº da Solicitação",
                     "ligacao": "Nº Ligação", "tipo": "Tipo de Solicitação", "cidade": "Cidade",
                     "data_tramite": "Data Trâmite", "inicio": "Início", "fim": "Fim",
                     "duracao_seg": "Duração (s)",
                 })
                 registros_t["Duração"] = registros_t["Duração (s)"].map(
-                    lambda v: fmt_duracao(v) if pd.notna(v) else "em andamento")
-                registros_t = registros_t.sort_values("Início", ascending=False)
+                    lambda v: fmt_duracao(v) if pd.notna(v) else "-")
+                registros_t = registros_t.sort_values("Início", ascending=False, na_position="last")
                 st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
 
                 buf_t = BytesIO()
