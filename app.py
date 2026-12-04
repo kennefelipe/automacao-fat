@@ -586,10 +586,10 @@ def _fila_css():
         """
         <style>
         [class*="st-key-iniciar_"] { display: none !important; }
-        /* Moldura da tabela (como o Detalhamento antigo) */
+        /* ---------------- Moldura e grade ---------------- */
         .st-key-hub_fila {
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 16px;
             overflow: hidden;
             gap: 0 !important;
             background: rgba(255, 255, 255, 0.02);
@@ -610,22 +610,24 @@ def _fila_css():
         .hub-fila-grid,
         [class*="st-key-hubrow_"] {
             display: grid !important;
-            grid-template-columns: 1.1fr 1.1fr 2.6fr 1.1fr 1.4fr 1.6fr;
+            grid-template-columns: 1.1fr 1.1fr 2.6fr 1.1fr 1.3fr 1.7fr;
             column-gap: 1rem;
             row-gap: 0 !important;
             align-items: center;
-            padding: 0 16px;
-            min-height: 40px;
+            padding: 0 18px;
+            min-height: 44px;
             font-size: 15px;
-            color: rgba(255, 255, 255, 0.9);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+            color: rgba(255, 255, 255, 0.88);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
         }
         .hub-fila-grid > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* Alinhamento como no Excel: Nº Solicitacao a esquerda, o resto no centro */
         .hub-fila-grid > div:nth-child(n+2) { text-align: center; }
         .hub-fila-centro { text-align: center; }
+        .hub-fila-linha { transition: background 0.12s ease; }
+        .hub-fila-linha:hover { background: rgba(255, 255, 255, 0.035); }
         /* O Streamlit puxa cada texto 16px para cima (margem negativa): aqui
-           isso fazia a linha verde subir por cima do cabecalho */
+           isso fazia a linha da vez subir por cima do cabecalho */
         .st-key-hub_fila [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
         .st-key-hub_fila [data-testid="stElementContainer"] { margin: 0 !important; }
         /* Cabecalho fixo no topo da area rolavel */
@@ -638,33 +640,48 @@ def _fila_css():
             -webkit-backdrop-filter: blur(8px);
         }
         .hub-fila-cab {
-            min-height: 42px;
-            background: rgba(255, 255, 255, 0.06);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+            min-height: 44px;
+            background: rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
             font-size: 12px;
             font-weight: 700;
-            letter-spacing: 0.04em;
+            letter-spacing: 0.06em;
             text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.6);
+            color: rgba(255, 255, 255, 0.55);
         }
-        .hub-fila-feita { color: rgba(255, 255, 255, 0.36); }
+        .hub-fila-feita { color: rgba(255, 255, 255, 0.34); }
         .hub-fila-atrasada { color: #FF6B6B; font-weight: 700; }
-        .hub-fila-feita .hub-fila-atrasada { color: rgba(255, 107, 107, 0.45); }
-        .hub-fila-ok { color: #00D4AA; font-weight: 700; font-size: 14px; }
-        .hub-fila-outro { color: rgba(255, 255, 255, 0.45); font-weight: 600; font-size: 13px; }
-        /* Linhas com botoes: a da vez (verde) e as aguardando retorno (amarelo) */
+        .hub-fila-feita .hub-fila-atrasada { color: rgba(255, 107, 107, 0.4); }
+
+        /* ---------------- Selos de status (linhas encerradas) ---------------- */
+        .hub-selo {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            line-height: 1.4;
+        }
+        .hub-selo--feito { background: rgba(0, 212, 170, 0.13); color: #2ee6c0; }
+        .hub-selo--outro { background: rgba(255, 107, 107, 0.12); color: #ff8f8f; }
+        .hub-selo__sep { opacity: 0.5; font-weight: 500; }
+
+        /* ---------------- Linhas com botoes ---------------- */
         [class*="st-key-hubrow_"] {
-            min-height: 58px;
-            padding: 8px 16px 8px 13px;
+            min-height: 62px;
+            padding: 9px 18px 9px 15px;
             margin: 0 !important;
         }
         [class*="st-key-hubrow_vez_"] {
-            background: rgba(0, 212, 170, 0.08);
+            background: linear-gradient(90deg, rgba(0, 212, 170, 0.12), rgba(0, 212, 170, 0.03));
             border-left: 3px solid #00D4AA;
         }
         [class*="st-key-hubrow_esp_"] {
-            background: rgba(255, 255, 255, 0.06);
-            border-left: 3px solid #FFFFFF;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+            border-left: 3px solid rgba(255, 255, 255, 0.85);
         }
         [class*="st-key-hubrow_"] > [data-testid="stElementContainer"],
         [class*="st-key-hubrow_"] > [data-testid="stLayoutWrapper"] {
@@ -682,12 +699,63 @@ def _fila_css():
             white-space: nowrap;
         }
         [class*="st-key-hubrow_"] [data-testid="stMarkdownContainer"] p { margin: 0; }
-        /* Os 3 botoes de icone lado a lado na coluna Status */
+        /* Nada de "levantar" ao clicar/passar o mouse */
+        [class*="st-key-hubrow_"] a, [class*="st-key-hubrow_"] button,
+        [class*="st-key-hubrow_"] a:hover, [class*="st-key-hubrow_"] a:active, [class*="st-key-hubrow_"] a:focus,
+        [class*="st-key-hubrow_"] button:hover, [class*="st-key-hubrow_"] button:active,
+        [class*="st-key-hubrow_"] button:focus {
+            transform: none !important;
+            top: 0 !important;
+        }
+
+        /* Abrir SCAE: pilula verde-agua com icone de "abrir em nova aba" */
+        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a {
+            min-height: 40px !important;
+            border-radius: 999px !important;
+            background: rgba(0, 212, 170, 0.12) !important;
+            border: 1px solid rgba(0, 212, 170, 0.55) !important;
+            color: #2ee6c0 !important;
+            box-shadow: none !important;
+            transition: background 0.15s ease, border-color 0.15s ease !important;
+        }
+        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a:hover {
+            background: rgba(0, 212, 170, 0.24) !important;
+            border-color: #00D4AA !important;
+        }
+        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a p {
+            color: inherit !important;
+            font-size: 14px !important;
+            font-weight: 700 !important;
+        }
+        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] [data-testid="stIconMaterial"] {
+            font-size: 18px !important;
+        }
+
+        /* Grupo de acoes: uma barra unica com os 3 icones (segmentado) */
         [class*="st-key-acoes_"] {
             display: flex !important;
             flex-direction: row !important;
-            gap: 12px !important;
+            gap: 4px !important;
             align-items: center;
+            padding: 4px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.10);
+        }
+        [class*="st-key-acoes_"] > [data-testid="stElementContainer"] {
+            width: auto !important;
+            flex: 1 1 0;
+            min-width: 0;
+        }
+        [class*="st-key-acoes_"] button {
+            min-height: 36px !important;
+            height: 36px;
+            padding: 0 !important;
+            border-radius: 10px !important;
+            border: none !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            transition: background 0.15s ease, color 0.15s ease !important;
         }
         /* Icone no meio do botao (o rotulo e vazio: so o icone aparece) */
         [class*="st-key-acoes_"] button > div {
@@ -701,88 +769,36 @@ def _fila_css():
             gap: 0 !important;  /* o espaco reservado ao rotulo (vazio) tirava o icone do centro */
         }
         [class*="st-key-acoes_"] button p { display: none !important; }
-        [class*="st-key-acoes_"] button [data-testid="stIconMaterial"] { margin: 0 !important; }
-        [class*="st-key-acoes_"] > [data-testid="stElementContainer"] {
-            width: auto !important;
-            flex: 1 1 0;
-            min-width: 0;
+        [class*="st-key-acoes_"] button [data-testid="stIconMaterial"] {
+            margin: 0 !important;
+            font-size: 21px !important;
         }
-        /* Botoes: maiores e sem "levantar" ao clicar/passar o mouse */
-        [class*="st-key-hubrow_"] a,
-        [class*="st-key-hubrow_"] button {
-            transform: none !important;
-            transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
-            min-height: 42px !important;
-            border-radius: 11px !important;
-            font-size: 15px !important;
-            font-weight: 700 !important;
-        }
-        [class*="st-key-hubrow_"] a:hover, [class*="st-key-hubrow_"] a:active, [class*="st-key-hubrow_"] a:focus,
-        [class*="st-key-hubrow_"] button:hover, [class*="st-key-hubrow_"] button:active,
-        [class*="st-key-hubrow_"] button:focus {
-            transform: none !important;
-            top: 0 !important;
-        }
-        [class*="st-key-hubrow_"] a p, [class*="st-key-hubrow_"] button p {
-            font-size: 15px !important;
-            font-weight: 700 !important;
-        }
-        [class*="st-key-hubrow_"] button [data-testid="stIconMaterial"] {
-            font-size: 22px !important;
-        }
-        /* Abrir SCAE: contorno verde-agua */
-        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a {
-            background: rgba(0, 212, 170, 0.10) !important;
-            border: 1.5px solid rgba(0, 212, 170, 0.7) !important;
-            color: #00D4AA !important;
-            box-shadow: none !important;
-        }
-        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a:hover {
-            background: rgba(0, 212, 170, 0.22) !important;
-            border-color: #00D4AA !important;
-        }
-        [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a p { color: inherit !important; }
-        /* Feito: verde cheio quando liberado */
+        /* Feito: acao principal, verde-agua cheio */
         [class*="st-key-feito_"] button:not(:disabled) {
             background: #00D4AA !important;
-            border: 1.5px solid #00D4AA !important;
             color: #0F2044 !important;
-            box-shadow: 0 6px 16px rgba(0, 212, 170, 0.25) !important;
         }
-        [class*="st-key-feito_"] button:not(:disabled):hover { background: #19e6bd !important; }
-        /* Aguardando retorno: contorno branco; ativo (OS aguardando) = branco cheio */
-        [class*="st-key-aguardar_"] button:not(:disabled) {
-            background: rgba(255, 255, 255, 0.08) !important;
-            border: 1.5px solid rgba(255, 255, 255, 0.75) !important;
-            color: #FFFFFF !important;
-        }
-        [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(255, 255, 255, 0.18) !important; }
+        [class*="st-key-feito_"] button:not(:disabled):hover { background: #2ee6c0 !important; }
+        /* Aguardando retorno: icone branco; ativo (OS aguardando) = branco cheio */
+        [class*="st-key-aguardar_"] button:not(:disabled) { color: #FFFFFF !important; }
+        [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(255, 255, 255, 0.14) !important; }
         [class*="st-key-aguardando_"] button,
         [class*="st-key-aguardando_"] button:disabled {
             background: #FFFFFF !important;
-            border: 1.5px solid #FFFFFF !important;
             color: #0F2044 !important;
             opacity: 1 !important;
             cursor: default !important;
         }
-        /* Encerrado por outro colaborador: vermelho */
-        [class*="st-key-outro_"] button:not(:disabled) {
-            background: rgba(255, 107, 107, 0.10) !important;
-            border: 1.5px solid rgba(255, 107, 107, 0.75) !important;
-            color: #FF6B6B !important;
-        }
-        [class*="st-key-outro_"] button:not(:disabled):hover {
-            background: rgba(255, 107, 107, 0.22) !important;
-            border-color: #FF6B6B !important;
-        }
-        /* Botao bloqueado (antes de Abrir SCAE): tracejado e apagado */
+        /* Encerrado por outro colaborador: icone vermelho */
+        [class*="st-key-outro_"] button:not(:disabled) { color: #FF6B6B !important; }
+        [class*="st-key-outro_"] button:not(:disabled):hover { background: rgba(255, 107, 107, 0.16) !important; }
+        /* Bloqueados (antes do Abrir SCAE): so o icone bem apagado */
         [class*="st-key-feito_"] button:disabled,
         [class*="st-key-aguardar_"] button:disabled,
         [class*="st-key-outro_"] button:disabled {
             background: transparent !important;
-            border: 1.5px dashed rgba(255, 255, 255, 0.2) !important;
-            color: rgba(255, 255, 255, 0.3) !important;
-            box-shadow: none !important;
+            color: rgba(255, 255, 255, 0.22) !important;
+            cursor: not-allowed !important;
         }
         </style>
         """,
@@ -795,13 +811,14 @@ def _fila_linha_html(l, regs_os):
     r = regs_os.get(l["solicitacao"])
     st_os = status_registro(r) if r else None
     fechada = st_os in ("feito", "outro")
-    classe = "hub-fila-grid hub-fila-feita" if fechada else "hub-fila-grid"
+    classe = "hub-fila-grid hub-fila-feita" if fechada else "hub-fila-grid hub-fila-linha"
     data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
             if l["atrasada"] else _esc(l["data"]))
     if st_os == "feito":
-        status = f'<span class="hub-fila-ok">✓ {fmt_duracao(r.get("duracao_seg"))}</span>'
+        status = ('<span class="hub-selo hub-selo--feito">✓ Feito'
+                  f'<span class="hub-selo__sep">·</span>{fmt_duracao(r.get("duracao_seg"))}</span>')
     elif st_os == "outro":
-        status = '<span class="hub-fila-outro">Encerrado por outro</span>'
+        status = '<span class="hub-selo hub-selo--outro">Encerrado por outro</span>'
     else:
         status = ""
     return (f'<div class="{classe}"><div>{_esc(l["solicitacao"])}</div><div>{_esc(l["ligacao"])}</div>'
@@ -829,7 +846,7 @@ def _fila_linha_botoes(l, colab, modo):
         # Coluna SCAE
         if modo == "vez":
             with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
-                st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                st.link_button("Abrir SCAE", link_scae(l["ligacao"]), icon=":material/open_in_new:", use_container_width=True)
                 if JS_OK:
                     # Apertado pelo JS quando o link e clicado (marca o inicio)
                     st.button("Iniciar", key=f"iniciar_{sol_id}",
@@ -840,7 +857,7 @@ def _fila_linha_botoes(l, colab, modo):
                               use_container_width=True)
         else:
             # Ja aberta: reabrir o SCAE nao reinicia o tempo
-            st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+            st.link_button("Abrir SCAE", link_scae(l["ligacao"]), icon=":material/open_in_new:", use_container_width=True)
 
         # Coluna Status: Feito / Aguardando retorno / Encerrado por outro
         with st.container(key=f"acoes_{sol_id}"):
