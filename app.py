@@ -436,6 +436,7 @@ def _chave_os(valor):
 # (painel admin > Tempos de Analise) para guardar o historico.
 # ---------------------------------------------------------------------------
 TEMPOS_FILE = "tempos_os.json"
+ATRASO_INICIO_SEG = 5  # o tempo so comeca 5 s depois de clicar em Abrir SCAE
 SCAE_CONSULTA = "https://scae.aegea.com.br/ords/corsan/r/aegea/gss101/consulta-cliente"
 SCAE_ITEM_LIGACAO = "P36_NUM_LIGACAO_PF"  # campo "ligacao" da tela Consulta Cliente
 
@@ -481,7 +482,8 @@ def iniciar_analise(colab, os_info):
         registros.append({
             **os_info,
             "colaborador": colab,
-            "inicio": datetime.now(BR_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+            # +5 s: tempo de chegar na tela de analise do SCAE depois de abrir
+            "inicio": (datetime.now(BR_TZ) + timedelta(seconds=ATRASO_INICIO_SEG)).strftime("%Y-%m-%d %H:%M:%S"),
             "fim": None,
             "duracao_seg": None,
         })
@@ -534,87 +536,132 @@ def _fila_css():
         /* Corpo rolavel: cresce ate ~20 linhas e depois rola (sem sobrar espaco) */
         [data-testid="stLayoutWrapper"]:has(> .st-key-hub_fila_corpo) {
             height: auto !important;
-            max-height: 720px;
+            max-height: 820px;
         }
         .st-key-hub_fila_corpo {
             height: auto !important;
-            max-height: 720px;
+            max-height: 820px;
             flex: 0 1 auto !important;
             overflow-y: auto;
             gap: 0 !important;
         }
-        .hub-fila-grid {
-            display: grid;
+        /* Mesma grade para cabecalho, linhas e a linha da vez: colunas alinhadas */
+        .hub-fila-grid,
+        .st-key-hub_fila_atual {
+            display: grid !important;
             grid-template-columns: 1.1fr 1.1fr 2.8fr 1.1fr 1.5fr 1.3fr;
             column-gap: 1rem;
+            row-gap: 0 !important;
             align-items: center;
-            padding: 0 14px;
-            min-height: 36px;
-            font-size: 13px;
-            color: rgba(255, 255, 255, 0.88);
+            padding: 0 16px;
+            min-height: 40px;
+            font-size: 15px;
+            color: rgba(255, 255, 255, 0.9);
             border-bottom: 1px solid rgba(255, 255, 255, 0.07);
         }
         .hub-fila-grid > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* O Streamlit puxa cada texto 16px para cima (margem negativa): aqui
+           isso fazia a linha verde subir por cima do cabecalho */
+        .st-key-hub_fila [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+        .st-key-hub_fila [data-testid="stElementContainer"] { margin: 0 !important; }
+        /* Cabecalho fixo no topo da area rolavel */
+        .st-key-hub_fila_corpo > [data-testid="stElementContainer"]:first-child {
+            position: sticky;
+            top: 0;
+            z-index: 3;
+            background: rgba(20, 34, 60, 0.97);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
         .hub-fila-cab {
-            min-height: 38px;
+            min-height: 42px;
             background: rgba(255, 255, 255, 0.06);
             border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 700;
             letter-spacing: 0.04em;
             text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.55);
+            color: rgba(255, 255, 255, 0.6);
+            position: relative;
+            z-index: 2;
         }
         .hub-fila-feita { color: rgba(255, 255, 255, 0.36); }
         .hub-fila-atrasada { color: #FF6B6B; font-weight: 700; }
         .hub-fila-feita .hub-fila-atrasada { color: rgba(255, 107, 107, 0.45); }
-        .hub-fila-ok { color: #00D4AA; font-weight: 700; font-size: 12px; }
-        .hub-fila-run { color: #FFD43B; font-weight: 700; font-size: 12px; }
-        /* Linha da proxima OS (com os botoes) */
+        .hub-fila-ok { color: #00D4AA; font-weight: 700; font-size: 14px; }
+        /* Linha da proxima OS (com os botoes): cada elemento vira uma celula da grade */
         .st-key-hub_fila_atual {
+            min-height: 58px;
+            padding: 8px 16px 8px 13px;
+            margin: 0 !important;
             background: rgba(0, 212, 170, 0.08);
             border-left: 3px solid #00D4AA;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-            padding: 6px 14px 6px 11px;
         }
-        .st-key-hub_fila_atual [data-testid="stHorizontalBlock"] { align-items: center; }
-        .hub-fila-cel { font-size: 13px; color: rgba(255, 255, 255, 0.95); font-weight: 600; }
-        /* Botao Abrir SCAE: contorno verde-agua */
+        .st-key-hub_fila_atual > [data-testid="stElementContainer"],
+        .st-key-hub_fila_atual > [data-testid="stLayoutWrapper"] {
+            width: auto !important;
+            min-width: 0;
+            margin: 0 !important;
+        }
+        .st-key-hub_fila_atual [data-testid="stLayoutWrapper"] > div { gap: 0 !important; }
+        .hub-fila-cel {
+            font-size: 15px;
+            font-weight: 700;
+            color: #FFFFFF;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .st-key-hub_fila_atual [data-testid="stMarkdownContainer"] p { margin: 0; }
+        /* Botoes: maiores e sem "levantar" ao clicar/passar o mouse */
+        .st-key-hub_fila_atual a,
+        .st-key-hub_fila_atual button,
+        [class*="st-key-feito_"] button {
+            transform: none !important;
+            transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
+            min-height: 42px !important;
+            border-radius: 11px !important;
+            font-size: 15px !important;
+            font-weight: 700 !important;
+        }
+        .st-key-hub_fila_atual a:hover, .st-key-hub_fila_atual a:active, .st-key-hub_fila_atual a:focus,
+        .st-key-hub_fila_atual button:hover, .st-key-hub_fila_atual button:active,
+        .st-key-hub_fila_atual button:focus {
+            transform: none !important;
+            top: 0 !important;
+        }
+        .st-key-hub_fila_atual a p, .st-key-hub_fila_atual button p {
+            font-size: 15px !important;
+            font-weight: 700 !important;
+        }
+        /* Abrir SCAE: contorno verde-agua */
         .st-key-hub_fila_atual [data-testid="stLinkButton"] a {
             background: rgba(0, 212, 170, 0.10) !important;
-            border: 1px solid rgba(0, 212, 170, 0.6) !important;
+            border: 1.5px solid rgba(0, 212, 170, 0.7) !important;
             color: #00D4AA !important;
-            border-radius: 10px !important;
-            font-weight: 700 !important;
-            min-height: 34px;
-            transition: background 0.15s ease, border-color 0.15s ease;
+            box-shadow: none !important;
         }
         .st-key-hub_fila_atual [data-testid="stLinkButton"] a:hover {
             background: rgba(0, 212, 170, 0.22) !important;
             border-color: #00D4AA !important;
         }
         .st-key-hub_fila_atual [data-testid="stLinkButton"] a p { color: inherit !important; }
-        /* Botao Feito: cheio quando liberado, tracejado quando bloqueado */
-        .st-key-hub_fila_atual [class*="st-key-feito_"] button,
-        [class*="st-key-feito_"] button {
-            border-radius: 10px !important;
-            font-weight: 700 !important;
-            min-height: 34px;
-        }
+        /* Feito: cheio quando liberado, tracejado quando bloqueado */
         [class*="st-key-feito_"] button:not(:disabled) {
             background: #00D4AA !important;
-            border: 1px solid #00D4AA !important;
+            border: 1.5px solid #00D4AA !important;
             color: #0F2044 !important;
+            box-shadow: 0 6px 16px rgba(0, 212, 170, 0.25) !important;
         }
         [class*="st-key-feito_"] button:not(:disabled):hover {
             background: #19e6bd !important;
-            box-shadow: 0 0 0 3px rgba(0, 212, 170, 0.25);
         }
         [class*="st-key-feito_"] button:not(:disabled) p { color: #0F2044 !important; }
         [class*="st-key-feito_"] button:disabled {
             background: transparent !important;
-            border: 1px dashed rgba(255, 255, 255, 0.18) !important;
-            color: rgba(255, 255, 255, 0.3) !important;
+            border: 1.5px dashed rgba(255, 255, 255, 0.2) !important;
+            color: rgba(255, 255, 255, 0.32) !important;
+            box-shadow: none !important;
         }
         </style>
         """,
@@ -675,8 +722,7 @@ def fila_de_analise(df_fila, colab):
         c1, c2 = st.columns([4, 1])
         c1.warning(
             f"Análise em andamento: solicitação {andamento['solicitacao']} "
-            f"(ligação {andamento.get('ligacao', '')}) desde {andamento['inicio'][11:16]}. "
-            "Clique em Feito quando terminar."
+            f"(ligação {andamento.get('ligacao', '')}). Clique em Feito quando terminar."
         )
         c2.button("✓ Feito", key=f"feito_{_id_html(atual)}",
                   on_click=concluir_analise, args=(colab, atual), use_container_width=True)
@@ -686,39 +732,38 @@ def fila_de_analise(df_fila, colab):
     depois = [] if pos_atual is None else linhas[pos_atual + 1:]
 
     with st.container(key="hub_fila"):
-        st.markdown(
-            '<div class="hub-fila-grid hub-fila-cab"><div>Nº Solicitação</div><div>Nº Ligação</div>'
-            '<div>Tipo de Solicitação</div><div>Data Trâmite</div><div>SCAE</div><div>Status</div></div>',
-            unsafe_allow_html=True,
-        )
         with st.container(height=FILA_ALTURA, border=False, key="hub_fila_corpo"):
+            # Cabecalho dentro da area rolavel (fixo no topo): assim ele tem a
+            # mesma largura das linhas, mesmo com a barra de rolagem aparecendo
+            st.markdown(
+                '<div class="hub-fila-grid hub-fila-cab"><div>Nº Solicitação</div><div>Nº Ligação</div>'
+                '<div>Tipo de Solicitação</div><div>Data Trâmite</div><div>SCAE</div><div>Status</div></div>',
+                unsafe_allow_html=True,
+            )
             if antes:
                 st.markdown("".join(_fila_linha_html(l, feitas) for l in antes),
                             unsafe_allow_html=True)
             if pos_atual is not None:
                 l = linhas[pos_atual]
                 sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
+                data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
+                        if l["atrasada"] else _esc(l["data"]))
+                # Cada elemento abaixo vira uma celula da mesma grade das outras linhas
                 with st.container(key="hub_fila_atual"):
-                    c = st.columns(FILA_COLUNAS)
-                    data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
-                            if l["atrasada"] else _esc(l["data"]))
-                    c[0].markdown(f'<div class="hub-fila-cel">{_esc(sol)}</div>', unsafe_allow_html=True)
-                    c[1].markdown(f'<div class="hub-fila-cel">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
-                    c[2].markdown(f'<div class="hub-fila-cel">{_esc(l["tipo"])}</div>', unsafe_allow_html=True)
-                    c[3].markdown(f'<div class="hub-fila-cel">{data}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="hub-fila-cel">{_esc(sol)}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="hub-fila-cel">{_esc(l["ligacao"])}</div>', unsafe_allow_html=True)
+                    st.markdown(f'<div class="hub-fila-cel" title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div>',
+                                unsafe_allow_html=True)
+                    st.markdown(f'<div class="hub-fila-cel">{data}</div>', unsafe_allow_html=True)
                     if andamento:
                         # Em andamento: pode reabrir o SCAE (sem reiniciar o tempo) e clicar Feito
-                        with c[4]:
-                            st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
-                            st.markdown(f'<div class="hub-fila-run">⏱ desde {andamento["inicio"][11:16]}</div>',
-                                        unsafe_allow_html=True)
-                        c[5].button("✓ Feito", key=f"feito_{sol_id}",
-                                    on_click=concluir_analise, args=(colab, sol), use_container_width=True)
+                        st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                        st.button("✓ Feito", key=f"feito_{sol_id}",
+                                  on_click=concluir_analise, args=(colab, sol), use_container_width=True)
                     else:
                         info = {k: l[k] for k in ("solicitacao", "ligacao", "tipo", "cidade", "data_tramite")}
-                        with c[4]:
-                            with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
-                                st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
+                        with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
+                            st.link_button("↗ Abrir SCAE", link_scae(l["ligacao"]), use_container_width=True)
                             if JS_OK:
                                 # Apertado pelo JS quando o link e clicado (marca o inicio)
                                 st.button("Iniciar", key=f"iniciar_{sol_id}",
@@ -727,8 +772,8 @@ def fila_de_analise(df_fila, colab):
                                 st.button("Iniciar tempo", key=f"iniciarvis_{sol_id}",
                                           on_click=iniciar_analise, args=(colab, info),
                                           use_container_width=True)
-                        c[5].button("✓ Feito", key=f"feito_{sol_id}", disabled=True,
-                                    use_container_width=True, help="Clique em Abrir SCAE primeiro")
+                        st.button("✓ Feito", key=f"feito_{sol_id}", disabled=True,
+                                  use_container_width=True, help="Clique em Abrir SCAE primeiro")
             if depois:
                 st.markdown("".join(_fila_linha_html(l, feitas) for l in depois),
                             unsafe_allow_html=True)
