@@ -782,12 +782,33 @@ def _fila_css():
         /* Aguardando retorno: icone branco; ativo (OS aguardando) = branco cheio */
         [class*="st-key-aguardar_"] button:not(:disabled) { color: #FFFFFF !important; }
         [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(255, 255, 255, 0.14) !important; }
+        /* OS aguardando: o botao continua transparente; o icone "respira"
+           devagar e um ponto branco pulsando aparece antes do Nº Solicitacao */
         [class*="st-key-aguardando_"] button,
         [class*="st-key-aguardando_"] button:disabled {
-            background: #FFFFFF !important;
-            color: #0F2044 !important;
+            background: transparent !important;
+            color: #FFFFFF !important;
             opacity: 1 !important;
             cursor: default !important;
+        }
+        [class*="st-key-aguardando_"] button [data-testid="stIconMaterial"] {
+            animation: hubRespira 2.2s ease-in-out infinite;
+        }
+        @keyframes hubRespira { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .hub-ponto-esp {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            margin-right: 9px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            vertical-align: middle;
+            animation: hubPonto 2.2s ease-out infinite;
+        }
+        @keyframes hubPonto {
+            0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); }
+            70% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
         }
         /* Encerrado por outro colaborador: icone vermelho */
         [class*="st-key-outro_"] button:not(:disabled) { color: #FF6B6B !important; }
@@ -836,7 +857,9 @@ def _fila_linha_botoes(l, colab, modo):
     chave_linha = f"hubrow_esp_{sol_id}" if modo == "aguardando" else f"hubrow_vez_{sol_id}"
     # Cada elemento abaixo vira uma celula da mesma grade das outras linhas
     with st.container(key=chave_linha):
-        st.markdown(f'<div class="hub-fila-cel">{_esc(sol)}</div>', unsafe_allow_html=True)
+        ponto = ('<span class="hub-ponto-esp" title="Aguardando retorno"></span>'
+                 if modo == "aguardando" else "")
+        st.markdown(f'<div class="hub-fila-cel">{ponto}{_esc(sol)}</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{_esc(l["ligacao"])}</div>',
                     unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro" title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div>',
