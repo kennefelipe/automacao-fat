@@ -132,7 +132,7 @@ _SCAE_JS = """
 (function () {
   if (window.__hubScaeBridge) return;
   window.__hubScaeBridge = true;
-  document.addEventListener('click', function (ev) {
+  function iniciar(ev) {
     var link = ev.target.closest('[class*="st-key-scaelink_"] a');
     if (!link) return;
     var caixa = link.closest('[class*="st-key-scaelink_"]');
@@ -141,7 +141,12 @@ _SCAE_JS = """
     if (m[2] && navigator.clipboard) { navigator.clipboard.writeText(m[2]).catch(function () {}); }
     var btn = document.querySelector('.st-key-iniciar_' + m[1] + ' button');
     if (btn) { setTimeout(function () { btn.click(); }, 50); }
-  }, true);
+  }
+  // Clique normal, clique com o botao do meio (auxclick) e botao direito
+  // ("Abrir em nova guia"): todos marcam o inicio do tempo
+  document.addEventListener('click', iniciar, true);
+  document.addEventListener('auxclick', function (ev) { if (ev.button === 1) iniciar(ev); }, true);
+  document.addEventListener('contextmenu', iniciar, true);
 })();
 """
 JS_OK = True
@@ -437,6 +442,8 @@ def _chave_os(valor):
 # ---------------------------------------------------------------------------
 TEMPOS_FILE = "tempos_os.json"
 ATRASO_INICIO_SEG = 5  # o tempo so comeca 5 s depois de clicar em Abrir SCAE
+MARGEM_RETORNO_MIN = 30  # OS Feita que segue aberta num relatorio carregado 30+ min depois = voltou
+TEMPO_SUSPEITO_SEG = 10  # Feito com menos que isso = tempo suspeito (fora das medias)
 SCAE_CONSULTA = "https://scae.aegea.com.br/ords/corsan/r/aegea/gss101/consulta-cliente"
 SCAE_ITEM_LIGACAO = "P36_NUM_LIGACAO_PF"  # campo "ligacao" da tela Consulta Cliente
 
@@ -498,14 +505,41 @@ def _registro_os(registros, colab, solicitacao):
                  if r.get("colaborador") == colab and r.get("solicitacao") == solicitacao), None)
 
 
+def relatorio_carregado_em():
+    """Quando o relatorio atual foi carregado no HOP (None se nao se sabe)."""
+    txt = st.session_state.get("relatorio_carregado_em")
+    try:
+        return datetime.strptime(txt, "%Y-%m-%d %H:%M:%S") if txt else None
+    except (TypeError, ValueError):
+        return None
+
+
+def os_retornou(r, carregado_em):
+    """OS fechada no HOP (Feito ou Encerrado por outro) que continua em aberto
+    num relatorio carregado bem depois (MARGEM_RETORNO_MIN): ela voltou e precisa
+    de nova analise. Relatorio carregado logo depois do Feito pode ter sido
+    exportado antes do encerramento no SCAE, por isso a margem."""
+    if not r or not carregado_em or status_registro(r) not in ("feito", "outro"):
+        return False
+    fim = r.get("fim")
+    if not isinstance(fim, str) or not fim:
+        return False
+    try:
+        fim_dt = datetime.strptime(fim, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return False
+    return carregado_em - fim_dt >= timedelta(minutes=MARGEM_RETORNO_MIN)
+
+
 def iniciar_analise(colab, os_info):
     """Botao 'Abrir SCAE': marca o inicio da analise da OS (uma por vez)."""
     with _trava_tempos():
         registros = load_tempos()
         if any(r.get("colaborador") == colab and status_registro(r) == "andamento" for r in registros):
             return  # ja tem uma em andamento: resolve ela antes
-        if _registro_os(registros, colab, os_info["solicitacao"]):
-            return  # OS ja aberta antes (aguardando retorno): nao conta tempo de novo
+        anterior = _registro_os(registros, colab, os_info["solicitacao"])
+        if anterior and status_registro(anterior) in ("andamento", "aguardando"):
+            return  # OS ja aberta (aguardando retorno): nao conta tempo de novo
         registros.append({
             **os_info,
             "colaborador": colab,
@@ -518,12 +552,18 @@ def iniciar_analise(colab, os_info):
         save_tempos(registros)
 
 
-def concluir_analise(colab, solicitacao):
+def concluir_analise(colab, solicitacao, os_info=None):
     """Botao 'Feito'. Em andamento: grava o tempo gasto. Aguardando retorno:
-    so fecha a OS (vale o tempo da primeira analise, ate o 'Aguardando')."""
+    so fecha a OS (vale o tempo da primeira analise, ate o 'Aguardando').
+    Devolucao que ja veio com #00 (sem analise cronometrada): fecha sem tempo."""
     with _trava_tempos():
         registros = load_tempos()
         r = _registro_os(registros, colab, solicitacao)
+        if r is None and os_info:
+            registros.append({**os_info, "colaborador": colab, "inicio": None,
+                              "fim": _agora_txt(), "duracao_seg": None, "status": "feito"})
+            save_tempos(registros)
+            return
         if r is None:
             return
         st_atual = status_registro(r)
@@ -576,9 +616,14 @@ def _id_html(valor):
 
 def solicitacoes_feitas(colab):
     """Nº das solicitacoes ja encerradas pelo colaborador no HOP (Feito ou
-    Encerrado por outro). Aguardando retorno continua em aberto."""
-    return {r["solicitacao"] for r in load_tempos()
-            if r.get("colaborador") == colab and status_registro(r) in ("feito", "outro")}
+    Encerrado por outro). Aguardando retorno e OS que voltou continuam em aberto."""
+    carregado = relatorio_carregado_em()
+    ultimos = {}
+    for r in load_tempos():  # o registro mais recente de cada OS
+        if r.get("colaborador") == colab:
+            ultimos[r.get("solicitacao")] = r
+    return {sol for sol, r in ultimos.items()
+            if status_registro(r) in ("feito", "outro") and not os_retornou(r, carregado)}
 
 
 def _fila_css():
@@ -610,7 +655,7 @@ def _fila_css():
         .hub-fila-grid,
         [class*="st-key-hubrow_"] {
             display: grid !important;
-            grid-template-columns: 1.1fr 1.1fr 2.6fr 1.1fr 1.3fr 1.7fr;
+            grid-template-columns: 0.45fr 1.1fr 1.1fr 2.6fr 1.1fr 1.3fr 1.7fr;
             column-gap: 1rem;
             row-gap: 0 !important;
             align-items: center;
@@ -622,7 +667,14 @@ def _fila_css():
         }
         .hub-fila-grid > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* Alinhamento como no Excel: Nº Solicitacao a esquerda, o resto no centro */
-        .hub-fila-grid > div:nth-child(n+2) { text-align: center; }
+        .hub-fila-grid > div:nth-child(n+3) { text-align: center; }
+        /* Coluna # (numero da linha) */
+        .hub-fila-grid > div:first-child, .hub-fila-num {
+            color: rgba(255, 255, 255, 0.42);
+            font-size: 13px;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
         .hub-fila-centro { text-align: center; }
         .hub-fila-linha { transition: background 0.12s ease; }
         .hub-fila-linha:hover { background: rgba(255, 255, 255, 0.035); }
@@ -668,6 +720,13 @@ def _fila_css():
         .hub-selo--feito { background: rgba(0, 212, 170, 0.13); color: #2ee6c0; }
         .hub-selo--outro { background: rgba(255, 107, 107, 0.12); color: #ff8f8f; }
         .hub-selo__sep { opacity: 0.5; font-weight: 500; }
+        .hub-selo--volta { background: rgba(255, 196, 61, 0.14); color: #FFD166; }
+        .hub-retornou {
+            display: inline-block;
+            margin-right: 8px;
+            color: #FFD166;
+            font-weight: 800;
+        }
 
         /* ---------------- Linhas com botoes ---------------- */
         [class*="st-key-hubrow_"] {
@@ -827,10 +886,11 @@ def _fila_css():
     )
 
 
-def _fila_linha_html(l, regs_os):
-    """Uma linha sem botoes (feita, encerrada por outro ou ainda na fila)."""
+def _fila_linha_html(l, regs_os, voltou=False):
+    """Uma linha sem botoes (feita, encerrada por outro ou ainda na fila).
+    voltou: OS que tinha sido fechada no HOP mas continua em aberto (de volta a fila)."""
     r = regs_os.get(l["solicitacao"])
-    st_os = status_registro(r) if r else None
+    st_os = None if voltou else (status_registro(r) if r else None)
     fechada = st_os in ("feito", "outro")
     classe = "hub-fila-grid hub-fila-feita" if fechada else "hub-fila-grid hub-fila-linha"
     data = (f'<span class="hub-fila-atrasada">{_esc(l["data"])}</span>'
@@ -840,14 +900,17 @@ def _fila_linha_html(l, regs_os):
                   f'<span class="hub-selo__sep">·</span>{fmt_duracao(r.get("duracao_seg"))}</span>')
     elif st_os == "outro":
         status = '<span class="hub-selo hub-selo--outro">Encerrado por outro</span>'
+    elif voltou:
+        status = ('<span class="hub-selo hub-selo--volta" title="Estava como Feito/Encerrado por outro, '
+                  'mas continua em aberto no relatório">↺ Retornou</span>')
     else:
         status = ""
-    return (f'<div class="{classe}"><div>{_esc(l["solicitacao"])}</div><div>{_esc(l["ligacao"])}</div>'
+    return (f'<div class="{classe}"><div>{l["n"]}</div><div>{_esc(l["solicitacao"])}</div><div>{_esc(l["ligacao"])}</div>'
             f'<div title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div><div>{data}</div><div></div>'
             f'<div>{status}</div></div>')
 
 
-def _fila_linha_botoes(l, colab, modo):
+def _fila_linha_botoes(l, colab, modo, voltou=False):
     """Linha com botoes. modo: 'vez' (proxima da fila, ainda nao aberta),
     'andamento' (aberta, tempo contando) ou 'aguardando' (tempo parado)."""
     sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
@@ -859,6 +922,10 @@ def _fila_linha_botoes(l, colab, modo):
     with st.container(key=chave_linha):
         ponto = ('<span class="hub-ponto-esp" title="Aguardando retorno"></span>'
                  if modo == "aguardando" else "")
+        if voltou:
+            ponto += ('<span class="hub-retornou" title="Retornou: estava como Feito/Encerrado por outro, '
+                      'mas continua em aberto no relatório">↺</span>')
+        st.markdown(f'<div class="hub-fila-num">{l["n"]}</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel">{ponto}{_esc(sol)}</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{_esc(l["ligacao"])}</div>',
                     unsafe_allow_html=True)
@@ -887,7 +954,7 @@ def _fila_linha_botoes(l, colab, modo):
             st.button(" ", icon=":material/check:", key=f"feito_{sol_id}",
                       disabled=(modo == "vez"), use_container_width=True,
                       help="Feito" if modo != "vez" else "Feito (clique em Abrir SCAE primeiro)",
-                      on_click=concluir_analise, args=(colab, sol))
+                      on_click=concluir_analise, args=(colab, sol, info))
             if modo == "aguardando":
                 st.button(" ", icon=":material/hourglass_empty:", key=f"aguardando_{sol_id}",
                           disabled=True, use_container_width=True,
@@ -918,6 +985,8 @@ def fila_de_analise(df_fila, colab):
     for r in regs:  # o mais recente de cada OS
         regs_os[r.get("solicitacao")] = r
     andamento = next((r for r in reversed(regs) if status_registro(r) == "andamento"), None)
+    carregado = relatorio_carregado_em()
+    voltaram = {sol for sol, r in regs_os.items() if os_retornou(r, carregado)}
 
     df_ord = df_fila.sort_values("Data Tramite", ascending=True)
     cidades = cidades_das_os(df_ord)
@@ -929,6 +998,10 @@ def fila_de_analise(df_fila, colab):
         limite = PRAZO_DEVOLUCAO if bool(dev.get(idx, False)) else ATRASO_LIMITE
         idade = idades.get(idx)
         linhas.append({
+            "n": len(linhas) + 1,
+            # Devolucao de Valores com #00 no Parecer Tecnico ja entra como
+            # Aguardando retorno, sem precisar clicar
+            "dev00": bool(dev.get(idx, False)) and str(row.get("Status", "")) == STATUS_AGUARDANDO_RETORNO,
             "solicitacao": _chave_os(row.get("Nº da Solicitação")),
             "ligacao": _chave_os(row.get("Nº Ligação")),
             "tipo": str(row.get("Tipo de Solicitação") or ""),
@@ -942,24 +1015,38 @@ def fila_de_analise(df_fila, colab):
     if andamento:
         vez = andamento["solicitacao"]
     else:
-        vez = next((l["solicitacao"] for l in linhas if l["solicitacao"] not in regs_os), None)
+        vez = next((l["solicitacao"] for l in linhas
+                    if (l["solicitacao"] not in regs_os or l["solicitacao"] in voltaram)
+                    and not l["dev00"]), None)
 
     _fila_css()
 
-    # Analise aberta de uma OS que nao esta na lista (outro filtro/dia): aviso
+    # Analise aberta de uma OS que nao esta na lista (encerrada no SCAE e saiu do
+    # relatorio novo, mudou de responsavel ou esta fora de um filtro): aviso com
+    # os botoes para encerrar, senao a fila ficava travada
     if andamento and not any(l["solicitacao"] == vez for l in linhas):
-        st.warning(
-            f"Análise em andamento: solicitação {andamento['solicitacao']} "
-            f"(ligação {andamento.get('ligacao', '')}). Ela está fora dos filtros atuais: "
-            "limpe os filtros para ver e encerrar."
-        )
+        sol_orf = andamento["solicitacao"]
+        info_orf = {k: andamento.get(k, "") for k in ("solicitacao", "ligacao", "tipo", "cidade", "data_tramite")}
+        with st.container(key="hub_fila_orfa"):
+            c_txt, c_feito, c_outro = st.columns([5, 1.2, 1.8], vertical_alignment="center")
+            c_txt.warning(
+                f"Análise em andamento: solicitação {sol_orf} (ligação {andamento.get('ligacao', '')}). "
+                "Ela não aparece mais na sua lista (pode ter sido encerrada no SCAE ou mudado de "
+                "responsável). Encerre aqui para liberar a próxima OS."
+            )
+            c_feito.button("✓ Feito", key=f"feito_orf_{_id_html(sol_orf)}", use_container_width=True,
+                           help="Feito (conta o tempo da análise)",
+                           on_click=concluir_analise, args=(colab, sol_orf))
+            c_outro.button("Encerrado por outro", key=f"outro_orf_{_id_html(sol_orf)}",
+                           use_container_width=True, help="Encerrado por outro colaborador (sem tempo)",
+                           on_click=encerrado_por_outro, args=(colab, info_orf))
 
     with st.container(key="hub_fila"):
         with st.container(height=FILA_ALTURA, border=False, key="hub_fila_corpo"):
             # Cabecalho dentro da area rolavel (fixo no topo): assim ele tem a
             # mesma largura das linhas, mesmo com a barra de rolagem aparecendo
             st.markdown(
-                '<div class="hub-fila-grid hub-fila-cab"><div>Nº Solicitação</div><div>Nº Ligação</div>'
+                '<div class="hub-fila-grid hub-fila-cab"><div>#</div><div>Nº Solicitação</div><div>Nº Ligação</div>'
                 '<div>Tipo de Solicitação</div><div>Data Trâmite</div><div>SCAE</div><div>Status</div></div>',
                 unsafe_allow_html=True,
             )
@@ -971,15 +1058,18 @@ def fila_de_analise(df_fila, colab):
                     modo = "andamento" if st_os == "andamento" else "vez"
                 elif st_os == "aguardando":
                     modo = "aguardando"
+                elif l["dev00"] and st_os not in ("feito", "outro", "andamento"):
+                    modo = "aguardando"  # Devolucao com #00: aguardando direto
                 else:
                     modo = None
+                voltou = l["solicitacao"] in voltaram and st_os != "andamento"
                 if modo is None:
-                    bloco.append(_fila_linha_html(l, regs_os))
+                    bloco.append(_fila_linha_html(l, regs_os, voltou))
                     continue
                 if bloco:
                     st.markdown("".join(bloco), unsafe_allow_html=True)
                     bloco = []
-                _fila_linha_botoes(l, colab, modo)
+                _fila_linha_botoes(l, colab, modo, voltou)
             if bloco:
                 st.markdown("".join(bloco), unsafe_allow_html=True)
 
@@ -2158,6 +2248,14 @@ def carregar_extracao(uploaded_file):
         df = aplicar_status(df)
         primeira_carga = st.session_state.df_loaded is None
         st.session_state.df_loaded = df
+        # Hora em que ESTE arquivo foi carregado (para detectar OS que voltou). O
+        # upload da sidebar passa por aqui a cada clique, entao so atualiza a hora
+        # quando o arquivo e outro.
+        id_arquivo = getattr(uploaded_file, "file_id", None) or (
+            getattr(uploaded_file, "name", ""), getattr(uploaded_file, "size", 0))
+        if st.session_state.get("relatorio_id") != id_arquivo:
+            st.session_state["relatorio_id"] = id_arquivo
+            st.session_state["relatorio_carregado_em"] = _agora_txt()
         st.session_state.df_encerradas = df_enc
         st.session_state.col_encerramento = col_enc
         msg = f"{len(df)} registros em aberto"
@@ -3309,15 +3407,25 @@ if st.session_state.is_admin:
                 df_t["_status"] = [status_registro(r) for r in df_t.to_dict("records")]
                 # Tempo vale so para as Feitas (inclui a 1a analise das que
                 # ficaram aguardando retorno); "Encerrado por outro" nao conta tempo
-                feitas_t = df_t[(df_t["_status"] == "feito") & df_t["duracao_seg"].notna()].copy()
-                feitas_t["duracao_seg"] = feitas_t["duracao_seg"].astype(float)
-                c1, c2, c3, c4, c5 = st.columns(5)
-                c1.metric("OS feitas", fmt_int(len(feitas_t)))
+                todas_feitas = df_t[(df_t["_status"] == "feito") & df_t["duracao_seg"].notna()].copy()
+                todas_feitas["duracao_seg"] = todas_feitas["duracao_seg"].astype(float)
+                # Tempo suspeito: Feito com menos de 10 s (provavel Abrir SCAE clicado so
+                # no fim da analise). Fica fora das medias para nao distorcer.
+                suspeitas_t = todas_feitas[todas_feitas["duracao_seg"] < TEMPO_SUSPEITO_SEG]
+                feitas_t = todas_feitas[todas_feitas["duracao_seg"] >= TEMPO_SUSPEITO_SEG]
+                c1, c2, c3, c4, c5, c6 = st.columns(6)
+                c1.metric("OS feitas", fmt_int(len(todas_feitas)))
                 c2.metric("Em andamento", fmt_int(int((df_t["_status"] == "andamento").sum())))
                 c3.metric("Aguardando retorno", fmt_int(int((df_t["_status"] == "aguardando").sum())))
                 c4.metric("Encerradas por outro", fmt_int(int((df_t["_status"] == "outro").sum())))
-                c5.metric("Tempo mediano por OS",
+                c5.metric(f"Tempo suspeito (<{TEMPO_SUSPEITO_SEG}s)", fmt_int(len(suspeitas_t)),
+                          help="Feito com menos de 10 segundos: provavelmente o Abrir SCAE foi clicado "
+                               "só no fim da análise. Não entra nas médias.")
+                c6.metric("Tempo mediano por OS",
                           fmt_duracao(feitas_t["duracao_seg"].median()) if len(feitas_t) else "-")
+                if len(suspeitas_t):
+                    st.caption(f"{len(suspeitas_t)} análise(s) com tempo suspeito (menos de "
+                               f"{TEMPO_SUSPEITO_SEG}s) ficaram fora das médias abaixo.")
 
                 if len(feitas_t):
                     # Mediana: alguem que esqueceu a OS aberta nao distorce o numero
@@ -3351,6 +3459,10 @@ if st.session_state.is_admin:
                 })
                 registros_t["Duração"] = registros_t["Duração (s)"].map(
                     lambda v: fmt_duracao(v) if pd.notna(v) else "-")
+                registros_t["Tempo suspeito"] = [
+                    "Sim" if (stt == "Feito" and pd.notna(v) and float(v) < TEMPO_SUSPEITO_SEG) else ""
+                    for stt, v in zip(registros_t["Status"], registros_t["Duração (s)"])
+                ]
                 registros_t = registros_t.sort_values("Início", ascending=False, na_position="last")
                 st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
 
