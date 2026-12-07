@@ -607,6 +607,10 @@ def encerrado_por_outro(colab, os_info):
 
 
 FILA_ALTURA = 720  # ~20 linhas visiveis; o resto com a barra de rolagem
+# Quem tem muitas OS aguardando retorno (Devolucao com #00): o Detalhamento
+# ganha duas abas, "Fila" e "Aguardando retorno" (paginada, sem animacao)
+COLABS_ABA_AGUARDANDO = {"CLEVER FANFA SARMENTO JUNIOR"}
+ESP_POR_PAGINA = 20
 
 
 def _id_html(valor):
@@ -632,7 +636,7 @@ def _fila_css():
         <style>
         [class*="st-key-iniciar_"] { display: none !important; }
         /* ---------------- Moldura e grade ---------------- */
-        .st-key-hub_fila {
+        .st-key-hub_fila, .st-key-hub_fila2 {
             border: 1px solid rgba(255, 255, 255, 0.12);
             border-radius: 16px;
             overflow: hidden;
@@ -640,11 +644,12 @@ def _fila_css():
             background: rgba(255, 255, 255, 0.02);
         }
         /* Corpo rolavel: cresce ate ~20 linhas e depois rola (sem sobrar espaco) */
-        [data-testid="stLayoutWrapper"]:has(> .st-key-hub_fila_corpo) {
+        [data-testid="stLayoutWrapper"]:has(> .st-key-hub_fila_corpo),
+        [data-testid="stLayoutWrapper"]:has(> .st-key-hub_fila2_corpo) {
             height: auto !important;
             max-height: 820px;
         }
-        .st-key-hub_fila_corpo {
+        .st-key-hub_fila_corpo, .st-key-hub_fila2_corpo {
             height: auto !important;
             max-height: 820px;
             flex: 0 1 auto !important;
@@ -680,10 +685,13 @@ def _fila_css():
         .hub-fila-linha:hover { background: rgba(255, 255, 255, 0.035); }
         /* O Streamlit puxa cada texto 16px para cima (margem negativa): aqui
            isso fazia a linha da vez subir por cima do cabecalho */
-        .st-key-hub_fila [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
-        .st-key-hub_fila [data-testid="stElementContainer"] { margin: 0 !important; }
+        .st-key-hub_fila [data-testid="stMarkdownContainer"],
+        .st-key-hub_fila2 [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }
+        .st-key-hub_fila [data-testid="stElementContainer"],
+        .st-key-hub_fila2 [data-testid="stElementContainer"] { margin: 0 !important; }
         /* Cabecalho fixo no topo da area rolavel */
-        .st-key-hub_fila_corpo > [data-testid="stElementContainer"]:first-child {
+        .st-key-hub_fila_corpo > [data-testid="stElementContainer"]:first-child,
+        .st-key-hub_fila2_corpo > [data-testid="stElementContainer"]:first-child {
             position: sticky;
             top: 0;
             z-index: 3;
@@ -883,6 +891,8 @@ def _fila_css():
             animation: hubRespira 2.2s ease-in-out infinite;
         }
         @keyframes hubRespira { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        /* Aba Aguardando retorno (muitas linhas): nada animado, pagina leve */
+        .st-key-hub_fila2 [data-testid="stIconMaterial"] { animation: none !important; }
         .hub-ponto-esp {
             display: inline-block;
             width: 8px;
@@ -939,7 +949,7 @@ def _fila_linha_html(l, regs_os, voltou=False):
             f'<div>{status}</div></div>')
 
 
-def _fila_linha_botoes(l, colab, modo, voltou=False):
+def _fila_linha_botoes(l, colab, modo, voltou=False, sem_animacao=False):
     """Linha com botoes. modo: 'vez' (proxima da fila, ainda nao aberta),
     'andamento' (aberta, tempo contando) ou 'aguardando' (tempo parado)."""
     sol, sol_id, lig_id = l["solicitacao"], _id_html(l["solicitacao"]), _id_html(l["ligacao"])
@@ -950,7 +960,7 @@ def _fila_linha_botoes(l, colab, modo, voltou=False):
     # Cada elemento abaixo vira uma celula da mesma grade das outras linhas
     with st.container(key=chave_linha):
         ponto = ('<span class="hub-ponto-esp" title="Aguardando retorno"></span>'
-                 if modo == "aguardando" else "")
+                 if modo == "aguardando" and not sem_animacao else "")
         if voltou:
             ponto += ('<span class="hub-retornou" title="Retornou: estava como Feito/Encerrado por outro, '
                       'mas continua em aberto no relatório">↺</span>')
@@ -1071,37 +1081,75 @@ def fila_de_analise(df_fila, colab):
                            use_container_width=True, help="Encerrado por outro colaborador (sem tempo)",
                            on_click=encerrado_por_outro, args=(colab, info_orf))
 
-    with st.container(key="hub_fila"):
-        with st.container(height=FILA_ALTURA, border=False, key="hub_fila_corpo"):
-            # Cabecalho dentro da area rolavel (fixo no topo): assim ele tem a
-            # mesma largura das linhas, mesmo com a barra de rolagem aparecendo
-            st.markdown(
-                '<div class="hub-fila-grid hub-fila-cab"><div>#</div><div>Nº Solicitação</div><div>Nº Ligação</div>'
-                '<div>Tipo de Solicitação</div><div>Data Trâmite</div><div>SCAE</div><div>Status</div></div>',
-                unsafe_allow_html=True,
-            )
-            bloco = []  # linhas sem botoes juntadas num so HTML (mais leve)
-            for l in linhas:
-                r = regs_os.get(l["solicitacao"])
-                st_os = status_registro(r) if r else None
-                if l["solicitacao"] == vez:
-                    modo = "andamento" if st_os == "andamento" else "vez"
-                elif st_os == "aguardando":
-                    modo = "aguardando"
-                elif l["dev00"] and st_os not in ("feito", "outro", "andamento"):
-                    modo = "aguardando"  # Devolucao com #00: aguardando direto
-                else:
-                    modo = None
-                voltou = l["solicitacao"] in voltaram and st_os != "andamento"
-                if modo is None:
-                    bloco.append(_fila_linha_html(l, regs_os, voltou))
-                    continue
+    def modo_da_linha(l):
+        r = regs_os.get(l["solicitacao"])
+        st_os = status_registro(r) if r else None
+        if l["solicitacao"] == vez:
+            return ("andamento" if st_os == "andamento" else "vez"), st_os
+        if st_os == "aguardando":
+            return "aguardando", st_os
+        if l["dev00"] and st_os not in ("feito", "outro", "andamento"):
+            return "aguardando", st_os  # Devolucao com #00: aguardando direto
+        return None, st_os
+
+    def desenhar(lista, chave, sem_animacao=False):
+        """Desenha a tabela (moldura + cabecalho fixo + linhas). chave: prefixo
+        dos containers (hub_fila ou hub_fila2, os dois com o mesmo estilo)."""
+        with st.container(key=chave):
+            with st.container(height=FILA_ALTURA, border=False, key=f"{chave}_corpo"):
+                # Cabecalho dentro da area rolavel (fixo no topo): assim ele tem a
+                # mesma largura das linhas, mesmo com a barra de rolagem aparecendo
+                st.markdown(
+                    '<div class="hub-fila-grid hub-fila-cab"><div>#</div><div>Nº Solicitação</div><div>Nº Ligação</div>'
+                    '<div>Tipo de Solicitação</div><div>Data Trâmite</div><div>SCAE</div><div>Status</div></div>',
+                    unsafe_allow_html=True,
+                )
+                if not lista:
+                    st.markdown('<div class="hub-fila-grid hub-fila-linha"><div></div>'
+                                '<div style="grid-column: 2 / -1; text-align: left; color: rgba(255,255,255,0.5);">'
+                                'Nenhuma OS aqui.</div></div>', unsafe_allow_html=True)
+                bloco = []  # linhas sem botoes juntadas num so HTML (mais leve)
+                for l in lista:
+                    modo, st_os = modo_da_linha(l)
+                    voltou = l["solicitacao"] in voltaram and st_os != "andamento"
+                    if modo is None:
+                        bloco.append(_fila_linha_html(l, regs_os, voltou))
+                        continue
+                    if bloco:
+                        st.markdown("".join(bloco), unsafe_allow_html=True)
+                        bloco = []
+                    _fila_linha_botoes(l, colab, modo, voltou, sem_animacao=sem_animacao)
                 if bloco:
                     st.markdown("".join(bloco), unsafe_allow_html=True)
-                    bloco = []
-                _fila_linha_botoes(l, colab, modo, voltou)
-            if bloco:
-                st.markdown("".join(bloco), unsafe_allow_html=True)
+
+    if colab not in COLABS_ABA_AGUARDANDO:
+        desenhar(linhas, "hub_fila")
+        return
+
+    # Clever (muitas Devolucoes aguardando retorno): duas abas. A fila fica leve
+    # e as aguardando ficam a parte, paginadas, com busca e sem animacao.
+    aguardando = [l for l in linhas if modo_da_linha(l)[0] == "aguardando"]
+    fila = [l for l in linhas if modo_da_linha(l)[0] != "aguardando"]
+    aba_fila, aba_esp = st.tabs([f"Fila ({len(fila)})", f"Aguardando retorno ({len(aguardando)})"])
+    with aba_fila:
+        desenhar(fila, "hub_fila")
+    with aba_esp:
+        c_busca, c_pag = st.columns([3, 1], vertical_alignment="bottom")
+        busca = c_busca.text_input("Buscar", key=f"busca_esp_{_id_html(colab)}",
+                                   placeholder="Buscar por Nº da solicitação ou da ligação",
+                                   label_visibility="collapsed").strip()
+        if busca:
+            aguardando = [l for l in aguardando if busca in l["solicitacao"] or busca in l["ligacao"]]
+        paginas = max(1, math.ceil(len(aguardando) / ESP_POR_PAGINA))
+        pagina = c_pag.selectbox("Página", list(range(1, paginas + 1)),
+                                 format_func=lambda p: f"Página {p} de {paginas}",
+                                 key=f"pag_esp_{_id_html(colab)}_{busca}",
+                                 label_visibility="collapsed")
+        ini = (pagina - 1) * ESP_POR_PAGINA
+        desenhar(aguardando[ini:ini + ESP_POR_PAGINA], "hub_fila2", sem_animacao=True)
+        if len(aguardando) > ESP_POR_PAGINA:
+            st.caption(f"Mostrando {ini + 1}–{min(ini + ESP_POR_PAGINA, len(aguardando))} de "
+                       f"{len(aguardando)} OS aguardando retorno.")
 
 
 def fmt_duracao(segundos):
