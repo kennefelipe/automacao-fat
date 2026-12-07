@@ -958,13 +958,8 @@ def _fila_linha_botoes(l, colab, modo, voltou=False):
         st.markdown(f'<div class="hub-fila-cel">{ponto}{_esc(sol)}</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{_esc(l["ligacao"])}</div>',
                     unsafe_allow_html=True)
-        rotulo = {
-            "vez": '<div class="hub-sub hub-sub--vez">▶ Próxima da fila</div>',
-            "andamento": '<div class="hub-sub hub-sub--run"><span class="hub-sub__ponto"></span>Em análise</div>',
-            "aguardando": '<div class="hub-sub hub-sub--esp">⧗ Aguardando retorno</div>',
-        }.get(modo, "")
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro" title="{_esc(l["tipo"])}">'
-                    f'<div class="hub-fila-tipo">{_esc(l["tipo"])}</div>{rotulo}</div>',
+                    f'<div class="hub-fila-tipo">{_esc(l["tipo"])}</div></div>',
                     unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{data}</div>', unsafe_allow_html=True)
 
