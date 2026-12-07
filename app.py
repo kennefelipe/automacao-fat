@@ -2628,13 +2628,15 @@ elif not is_todos:
 
 st.markdown("<div style='height: 20px'></div>", unsafe_allow_html=True)
 
-# Logado como admin, o Painel Administrativo vira a terceira aba
-nomes_abas = ["Acompanhamento", "Mapa de Cobertura"]
+# Logado como admin, o Painel Administrativo vira a segunda aba.
+# (A aba "Mapa de Cobertura" foi retirada em 07/12/2026: o mapa pesava muito na
+# memoria do Streamlit Cloud e derrubava o app.)
+nomes_abas = ["Acompanhamento"]
 if st.session_state.is_admin:
     nomes_abas.append("Painel Administrativo")
 abas = st.tabs(nomes_abas)
-tab_acomp, tab_mapa = abas[0], abas[1]
-tab_admin = abas[2] if st.session_state.is_admin else None
+tab_acomp = abas[0]
+tab_admin = abas[1] if st.session_state.is_admin else None
 
 with tab_acomp:
     # ---------------------------------------------------------------------------
@@ -3038,8 +3040,7 @@ with tab_acomp:
 
 
 # ---------------------------------------------------------------------------
-# Base do mapa: respeita tipo e dia, mas nao o colaborador
-# (o mapa tem o proprio seletor no painel da esquerda)
+# Base geral do painel admin: respeita tipo, cidade e dia, mas nao o colaborador
 # ---------------------------------------------------------------------------
 df_mapa = sem_codigos_so_do_dono(df)  # mapa geral: sem os tipos que so o dono ve
 if selected_tipos:
@@ -3048,156 +3049,6 @@ if selected_cidades:
     df_mapa = df_mapa[mascara_cidades(df_mapa, selected_cidades)]
 if selected_dia is not None:
     df_mapa = df_mapa[df_mapa["Data Tramite"].dt.date == selected_dia]
-
-with tab_mapa:
-    # O colaborador vem do seletor da sidebar; aqui so escolhemos a leitura do mapa.
-    foco_mapa = "Todos" if is_todos else selected_colab
-
-    col_filtro, col_mapa = st.columns([1, 3.6], gap="medium")
-
-    # Cabecalho do mapa (o Mapa de calor foi retirado: so "Por responsavel")
-    modo_mapa = "Por responsavel"
-    with col_mapa:
-        st.markdown(panel_header("Mapa do Rio Grande do Sul", "map",
-                                 "Role para zoom · arraste para mover", variante="card"),
-                    unsafe_allow_html=True)
-
-    with col_filtro:
-        resumo = mapa_resumo(df_mapa) if is_todos else []
-
-        if is_todos and modo_mapa == "Por responsavel" and resumo:
-            # Clique no nome: o mapa mostra so as cidades daquela pessoa (clicar
-            # de novo volta para todos). So o mapa muda; o resto da tela nao.
-            foco_resp = st.session_state.get("mapa_resp_foco")
-            st.markdown(panel_header("Responsáveis", "users", str(len(resumo)), variante="card"),
-                        unsafe_allow_html=True)
-            st.markdown('<p class="hub-label">Clique no nome para ver no mapa</p>',
-                        unsafe_allow_html=True)
-            st.markdown(
-                """
-                <style>
-                [class*="st-key-hub_resp_"] {
-                    position: relative;
-                    gap: 0;
-                    border-radius: 10px;
-                    transition: background 0.15s ease;
-                }
-                [class*="st-key-hub_resp_"]:hover {
-                    background: rgba(255, 255, 255, 0.06);
-                }
-                [class*="st-key-hub_resp_"] [data-testid="stElementContainer"]:has([data-testid="stButton"]) {
-                    position: absolute;
-                    inset: 0;
-                    width: 100% !important;
-                    height: 100% !important;
-                    z-index: 2;
-                }
-                [class*="st-key-hub_resp_"] [data-testid="stButton"],
-                [class*="st-key-hub_resp_"] [data-testid="stButton"] > div {
-                    width: 100% !important;
-                    height: 100% !important;
-                }
-                [class*="st-key-hub_resp_"] [data-testid="stButton"] button {
-                    width: 100% !important;
-                    height: 100% !important;
-                    min-height: 0 !important;
-                    padding: 0 !important;
-                    display: block !important;
-                    opacity: 0;
-                    cursor: pointer;
-                }
-                </style>
-                """,
-                unsafe_allow_html=True,
-            )
-            for i, (nome_resp, curto, cor, n_cid, n_os) in enumerate(resumo):
-                apagado = foco_resp in COLABORADORES_ZONAS and nome_resp != foco_resp
-                estilo_item = "opacity:0.4;" if apagado else ""
-                if nome_resp == foco_resp:
-                    estilo_item += "background:rgba(255,255,255,0.08);border-radius:10px;"
-                with st.container(key=f"hub_resp_{i}"):
-                    st.markdown(
-                        f'<div class="hub-legend"><div class="hub-legend__item" style="{estilo_item}">'
-                        f'<span class="hub-legend__sw" style="background:{cor}"></span>'
-                        f'<span class="hub-legend__name">{_esc(curto)}'
-                        f'<span class="hub-legend__meta">{n_cid} cidades &middot; {fmt_int(n_os)} OS</span>'
-                        '</span></div></div>',
-                        unsafe_allow_html=True,
-                    )
-                    st.button(f"Ver {curto} no mapa", key=f"btn_resp_{i}",
-                              on_click=focar_responsavel_no_mapa, args=(nome_resp,))
-            if foco_resp in COLABORADORES_ZONAS:
-                st.caption("Clique de novo no nome para voltar a ver todos.")
-        elif not is_todos:
-            lista = cidades_do_colaborador(df_dia, selected_colab)
-            st.markdown(panel_header("Suas cidades", "pin", str(len(lista)), variante="card"),
-                        unsafe_allow_html=True)
-            itens = []
-            for cidade, qtd in lista:
-                destaque = "rgba(255,255,255,0.82)" if qtd else "rgba(255,255,255,0.45)"
-                badge = (
-                    f'<span style="color:#86b6ef;font-size:10px;font-weight:700;">{qtd}</span>'
-                    if qtd else '<span style="color:rgba(255,255,255,0.25);font-size:10px;">0</span>'
-                )
-                itens.append(
-                    '<div style="display:flex;justify-content:space-between;gap:8px;'
-                    'padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.05);">'
-                    f'<span style="color:{destaque};font-size:11px;line-height:1.3;">{cidade}</span>'
-                    f'{badge}</div>'
-                )
-            st.markdown(
-                '<div style="max-height:620px;overflow-y:auto;padding-right:6px;">'
-                + "".join(itens) + "</div>",
-                unsafe_allow_html=True,
-            )
-
-    with col_mapa:
-        # Nome clicado na lista de responsaveis: o mapa foca nas cidades dele
-        if (is_todos and modo_mapa == "Por responsavel"
-                and st.session_state.get("mapa_resp_foco") in COLABORADORES_ZONAS):
-            foco_mapa = st.session_state["mapa_resp_foco"]
-        fig_mapa, nota_mapa = build_mapa(df_dia if not is_todos else df_mapa, foco_mapa, modo_mapa)
-        if fig_mapa is None:
-            st.caption(nota_mapa or "Mapa indisponivel.")
-        else:
-            # Moldura do mapa no padrao dos paineis: cantos arredondados, borda
-            # de vidro e sombra; o botao de creditos do mapa fica discreto.
-            st.markdown(
-                """
-                <style>
-                .st-key-hub_mapa_box [data-testid="stPlotlyChart"] {
-                    border-radius: 18px;
-                    overflow: hidden;
-                    border: 1px solid rgba(255, 255, 255, 0.12);
-                    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35),
-                                inset 0 0 0 1px rgba(0, 212, 170, 0.06);
-                    background: #0B2347;
-                }
-                .st-key-hub_mapa_box .maplibregl-ctrl-attrib,
-                .st-key-hub_mapa_box .mapboxgl-ctrl-attrib {
-                    opacity: 0.35;
-                    transition: opacity 0.15s ease;
-                }
-                .st-key-hub_mapa_box .maplibregl-ctrl-attrib:hover,
-                .st-key-hub_mapa_box .mapboxgl-ctrl-attrib:hover {
-                    opacity: 1;
-                }
-                </style>
-                """,
-                unsafe_allow_html=True,
-            )
-            with st.container(key="hub_mapa_box"):
-                st.plotly_chart(
-                    fig_mapa,
-                    use_container_width=True,
-                    config={
-                        "scrollZoom": True,
-                        "displayModeBar": False,
-                        "doubleClick": "reset",
-                    },
-                    key="mapa_rs",
-                )
-
 
 # ===========================================================================
 # PAINEL ADMINISTRATIVO
