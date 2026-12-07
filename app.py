@@ -734,13 +734,42 @@ def _fila_css():
             padding: 9px 18px 9px 15px;
             margin: 0 !important;
         }
+        /* OS da vez (proxima da fila / em analise): bem destacada */
         [class*="st-key-hubrow_vez_"] {
-            background: linear-gradient(90deg, rgba(0, 212, 170, 0.12), rgba(0, 212, 170, 0.03));
-            border-left: 3px solid #00D4AA;
+            min-height: 70px;
+            background: linear-gradient(90deg, rgba(0, 212, 170, 0.22), rgba(0, 212, 170, 0.07)) !important;
+            border-left: 5px solid #00D4AA;
+            box-shadow: inset 0 0 0 1px rgba(0, 212, 170, 0.55), 0 0 18px rgba(0, 212, 170, 0.12);
+            padding-left: 13px !important;
         }
+        [class*="st-key-hubrow_vez_"] .hub-fila-cel { color: #FFFFFF; font-size: 16px; }
+        [class*="st-key-hubrow_vez_"] .hub-fila-num { color: #2ee6c0; font-weight: 800; }
+        /* OS aguardando retorno: discreta, sem disputar atencao com a da vez */
         [class*="st-key-hubrow_esp_"] {
-            background: linear-gradient(90deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
-            border-left: 3px solid rgba(255, 255, 255, 0.85);
+            background: rgba(255, 255, 255, 0.025) !important;
+            border-left: 3px dashed rgba(255, 255, 255, 0.45);
+        }
+        [class*="st-key-hubrow_esp_"] .hub-fila-cel { color: rgba(255, 255, 255, 0.72); font-weight: 600; }
+        /* Rotulo da situacao, embaixo do tipo */
+        .hub-fila-tipo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .hub-sub {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 4px;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        .hub-sub--vez { background: rgba(0, 212, 170, 0.18); color: #2ee6c0; }
+        .hub-sub--run { background: #00D4AA; color: #0F2044; }
+        .hub-sub--esp { background: rgba(255, 255, 255, 0.10); color: rgba(255, 255, 255, 0.8); }
+        .hub-sub__ponto {
+            width: 7px; height: 7px; border-radius: 50%; background: #0F2044;
+            animation: hubRespira 1.4s ease-in-out infinite;
         }
         [class*="st-key-hubrow_"] > [data-testid="stElementContainer"],
         [class*="st-key-hubrow_"] > [data-testid="stLayoutWrapper"] {
@@ -929,7 +958,13 @@ def _fila_linha_botoes(l, colab, modo, voltou=False):
         st.markdown(f'<div class="hub-fila-cel">{ponto}{_esc(sol)}</div>', unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{_esc(l["ligacao"])}</div>',
                     unsafe_allow_html=True)
-        st.markdown(f'<div class="hub-fila-cel hub-fila-centro" title="{_esc(l["tipo"])}">{_esc(l["tipo"])}</div>',
+        rotulo = {
+            "vez": '<div class="hub-sub hub-sub--vez">▶ Próxima da fila</div>',
+            "andamento": '<div class="hub-sub hub-sub--run"><span class="hub-sub__ponto"></span>Em análise</div>',
+            "aguardando": '<div class="hub-sub hub-sub--esp">⧗ Aguardando retorno</div>',
+        }.get(modo, "")
+        st.markdown(f'<div class="hub-fila-cel hub-fila-centro" title="{_esc(l["tipo"])}">'
+                    f'<div class="hub-fila-tipo">{_esc(l["tipo"])}</div>{rotulo}</div>',
                     unsafe_allow_html=True)
         st.markdown(f'<div class="hub-fila-cel hub-fila-centro">{data}</div>', unsafe_allow_html=True)
 
