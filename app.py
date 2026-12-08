@@ -654,7 +654,7 @@ def solicitacoes_executadas_hop():
 
 
 def _periodo_vg_css():
-    """Filtro de periodo da Pendentes no canto direito da barra Pendentes/Encerradas."""
+    """Filtro por dia da Pendentes no canto direito da barra Pendentes/Encerradas."""
     st.markdown(
         """
         <style>
@@ -666,7 +666,7 @@ def _periodo_vg_css():
             position: absolute !important;
             top: 0;
             right: 0;
-            width: 260px !important;
+            width: 340px !important;
             z-index: 5;
         }
         </style>
@@ -3293,29 +3293,26 @@ if st.session_state.is_admin:
         sub_pend, sub_enc = st.tabs(["Pendentes", "Encerradas"])
         with sub_pend:
             _periodo_vg_css()
-            # Periodo (Data Tramite), no canto da barra Pendentes/Encerradas.
+            # Filtro por dia (Data Tramite), no canto da barra Pendentes/Encerradas:
+            # igual ao Tipo de Servico, da para escolher mais de um dia.
             # Vazio = todos os dias. Vale so para a Pendentes.
-            datas_pend = df_mapa["Data Tramite"].dropna().dt.date if "Data Tramite" in df_mapa.columns else pd.Series(dtype=object)
+            qtd_dias_pend = (df_mapa["Data Tramite"].dropna().dt.date.value_counts().sort_index()
+                             if "Data Tramite" in df_mapa.columns else pd.Series(dtype=int))
+            dias_disp = list(qtd_dias_pend.index)
+            # Tira da selecao o dia que nao existe mais (ex.: outro relatorio/filtro)
+            escolha_dias = st.session_state.get("vg_dias", [])
+            if any(d not in dias_disp for d in escolha_dias):
+                st.session_state["vg_dias"] = [d for d in escolha_dias if d in dias_disp]
             with st.container(key="vg_periodo_box"):
-                periodo_vg = st.date_input(
-                    "Período (Data Trâmite)",
-                    value=(),
-                    min_value=datas_pend.min() if not datas_pend.empty else None,
-                    max_value=datas_pend.max() if not datas_pend.empty else None,
-                    format="DD/MM/YYYY",
-                    key="vg_periodo",
-                    label_visibility="collapsed",
-                    help="Período pela Data Trâmite. Vazio = todos os dias.",
+                dias_vg = st.multiselect(
+                    "Dia (Data Trâmite)", dias_disp, key="vg_dias",
+                    format_func=lambda d: f"{d.strftime('%d/%m/%Y')} ({qtd_dias_pend[d]} OS)",
+                    placeholder="Todos os dias", label_visibility="collapsed",
                 )
-            periodo_vg = tuple(periodo_vg) if isinstance(periodo_vg, (list, tuple)) else (periodo_vg,)
-            periodo_vg = tuple(d for d in periodo_vg if d is not None)
             df_dia_vg, df_mapa_vg = df_dia, df_mapa
-            if periodo_vg:
-                p_ini, p_fim = periodo_vg[0], periodo_vg[-1]  # so o 1o dia escolhido: aquele dia
-                def _no_periodo(d_):
-                    dd = d_["Data Tramite"].dt.date
-                    return d_[(dd >= p_ini) & (dd <= p_fim)]
-                df_dia_vg, df_mapa_vg = _no_periodo(df_dia), _no_periodo(df_mapa)
+            if dias_vg:
+                df_dia_vg = df_dia[df_dia["Data Tramite"].dt.date.isin(dias_vg)]
+                df_mapa_vg = df_mapa[df_mapa["Data Tramite"].dt.date.isin(dias_vg)]
 
             # Nota dos filtros ativos (dia + tipo + colaborador vindos do topo da tela)
             filtros_ativos = []
@@ -3326,10 +3323,9 @@ if st.session_state.is_admin:
                                       else f"{len(selected_tipos)} tipos de servico")
             if selected_dia is not None:
                 filtros_ativos.append(selected_dia.strftime("%d/%m/%Y"))
-            if periodo_vg:
-                filtros_ativos.append(
-                    p_ini.strftime("%d/%m/%Y") if p_ini == p_fim
-                    else f"{p_ini.strftime('%d/%m/%Y')} a {p_fim.strftime('%d/%m/%Y')}")
+            if dias_vg:
+                filtros_ativos.append(sorted(dias_vg)[0].strftime("%d/%m/%Y") if len(dias_vg) == 1
+                                      else f"{len(dias_vg)} dias")
             if filtros_ativos:
                 st.markdown(
                     '<span class="hub-chip hub-chip--accent"><span class="hub-chip__dot"></span>'
