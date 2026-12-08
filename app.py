@@ -2810,11 +2810,11 @@ st.markdown("<div style='height: 20px'></div>", unsafe_allow_html=True)
 # memoria do Streamlit Cloud e derrubava o app.)
 nomes_abas = ["Acompanhamento"]
 if st.session_state.is_admin:
-    nomes_abas += ["Visão Geral", "Cobertura de Ausencias", "Tempos de Análise", "Auditoria"]
+    nomes_abas += ["Visão Geral", "Tempos de Análise", "Cobertura de Ausencias", "Auditoria"]
 abas = st.tabs(nomes_abas)
 tab_acomp = abas[0]
 if st.session_state.is_admin:
-    tab_overview, tab_absence, tab_tempos, tab_audit = abas[1:]
+    tab_overview, tab_tempos, tab_absence, tab_audit = abas[1:]
 
 with tab_acomp:
     # ---------------------------------------------------------------------------
@@ -3466,6 +3466,21 @@ if st.session_state.is_admin:
                    "Os registros somem quando o app reinicia (commit ou app dormindo): "
                    "baixe o Excel no fim do dia e salve na pasta do OneDrive.")
         df_t = pd.DataFrame(load_tempos())
+        if not df_t.empty:
+            # Desde quando ha dados: o horario mais antigo gravado (inicio ou fim).
+            # O arquivo zera quando o app reinicia, entao isso mostra o periodo
+            # que os numeros abaixo cobrem.
+            horarios_t = pd.concat([
+                pd.to_datetime(df_t[c], errors="coerce") for c in ("inicio", "fim", "aguardando_desde")
+                if c in df_t.columns
+            ]).dropna()
+            if not horarios_t.empty:
+                st.markdown(
+                    '<span class="hub-chip hub-chip--accent"><span class="hub-chip__dot"></span>'
+                    f'Dados gravados desde {horarios_t.min().strftime("%d/%m/%Y às %H:%M")}'
+                    f' · último registro {horarios_t.max().strftime("%d/%m/%Y às %H:%M")}</span>',
+                    unsafe_allow_html=True,
+                )
         if df_t.empty:
             st.info("Nenhuma análise registrada ainda.")
         else:
@@ -3493,6 +3508,57 @@ if st.session_state.is_admin:
             if len(suspeitas_t):
                 st.caption(f"{len(suspeitas_t)} análise(s) com tempo suspeito (menos de "
                            f"{TEMPO_SUSPEITO_SEG}s) ficaram fora das médias abaixo.")
+
+            # OS encerradas por hora (08:00 as 18:00): Feito + Encerrado por outro,
+            # pela hora do clique (fim). Um dia por vez (o mais recente ja vem marcado).
+            enc_t = df_t[df_t["_status"].isin(["feito", "outro"])].copy()
+            enc_t["_fim"] = pd.to_datetime(enc_t["fim"], errors="coerce") if "fim" in enc_t else pd.NaT
+            enc_t = enc_t.dropna(subset=["_fim"])
+            st.markdown('<p class="hub-label">OS encerradas por hora</p>', unsafe_allow_html=True)
+            if enc_t.empty:
+                st.info("Nenhuma OS encerrada ainda.")
+            else:
+                dias_enc = sorted(enc_t["_fim"].dt.date.unique(), reverse=True)
+                dia_hora = st.selectbox(
+                    "Dia", dias_enc, format_func=lambda d: d.strftime("%d/%m/%Y"),
+                    key="tempos_dia_hora", label_visibility="collapsed",
+                )
+                do_dia = enc_t[enc_t["_fim"].dt.date == dia_hora]
+                horas = list(range(8, 18))  # 08:00-09:00 ... 17:00-18:00
+                por_hora = do_dia["_fim"].dt.hour.value_counts()
+                feitas_h = do_dia[do_dia["_status"] == "feito"]["_fim"].dt.hour.value_counts()
+                outro_h = do_dia[do_dia["_status"] == "outro"]["_fim"].dt.hour.value_counts()
+                qtd_h = [int(por_hora.get(h, 0)) for h in horas]
+                fig_h = go.Figure(go.Bar(
+                    x=[f"{h:02d}:00" for h in horas],
+                    y=qtd_h,
+                    text=[q if q else "" for q in qtd_h],
+                    textposition="outside",
+                    textfont=dict(color="#FFFFFF", size=12),
+                    marker=dict(color="#00D4AA", cornerradius=6),
+                    customdata=[[f"{h:02d}:00", f"{h + 1:02d}:00", int(feitas_h.get(h, 0)),
+                                 int(outro_h.get(h, 0))] for h in horas],
+                    hovertemplate=("<b>%{customdata[0]} às %{customdata[1]}</b><br>"
+                                   "%{y} OS encerradas<br>Feito: %{customdata[2]}"
+                                   " · Encerrado por outro: %{customdata[3]}<extra></extra>"),
+                ))
+                estilo_grafico(
+                    fig_h,
+                    margin=dict(l=0, r=0, t=24, b=0),
+                    height=280,
+                    bargap=0.25,
+                    xaxis=dict(color="rgba(255,255,255,0.55)", showgrid=False, showline=False,
+                               fixedrange=True),
+                    yaxis=dict(showticklabels=False, showgrid=True, zeroline=False,
+                               gridcolor="rgba(255,255,255,0.06)", griddash="dot",
+                               range=[0, max(qtd_h + [1]) * 1.25], fixedrange=True),
+                )
+                st.plotly_chart(fig_h, use_container_width=True, config={"displayModeBar": False},
+                                key="graf_tempos_hora")
+                fora = len(do_dia) - sum(qtd_h)
+                st.caption(f"{sum(qtd_h)} OS encerradas entre 08:00 e 18:00 em "
+                           f"{dia_hora.strftime('%d/%m/%Y')}"
+                           + (f" ({fora} fora desse horário)." if fora else "."))
 
             if len(feitas_t):
                 # Mediana: alguem que esqueceu a OS aberta nao distorce o numero
