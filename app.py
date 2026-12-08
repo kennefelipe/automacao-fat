@@ -126,8 +126,10 @@ with open(os.path.join(_ASSETS, "hub.css"), encoding="utf-8") as _f:
 with open(os.path.join(_ASSETS, "hub_nav.js"), encoding="utf-8") as _f:
     _HUB_NAV_JS = _f.read()
 # Ponte do botao "Abrir SCAE" (fila de analise): o clique no link abre o SCAE
-# numa aba nova, copia o nº da ligacao e aperta o botao escondido que marca o
-# inicio do tempo no HOP. Fica no documento todo; registrado uma vez so.
+# numa JANELA separada, sempre a mesma ("scae_hop"): depois de arrastada para o
+# segundo monitor, as proximas OS abrem nela, la mesmo. Tambem copia o nº da
+# ligacao e aperta o botao escondido que marca o inicio do tempo no HOP.
+# Fica no documento todo; registrado uma vez so.
 _SCAE_JS = """
 (function () {
   if (window.__hubScaeBridge) return;
@@ -142,9 +144,23 @@ _SCAE_JS = """
     var btn = document.querySelector('.st-key-iniciar_' + m[1] + ' button');
     if (btn) { setTimeout(function () { btn.click(); }, 50); }
   }
+  // Clique normal: abre na janela "scae_hop" (reaproveitada). Se o navegador
+  // bloquear a janela, abre numa aba nova como antes.
+  function abrirNaJanela(ev) {
+    if (ev.button !== 0 || ev.ctrlKey || ev.shiftKey || ev.metaKey || ev.altKey) return;
+    var link = ev.target.closest('[class*="st-key-scaelink_"] a');
+    if (!link) return;
+    ev.preventDefault();
+    var w = screen.availWidth || 1280, h = screen.availHeight || 800;
+    var janela = window.open(link.href, 'scae_hop',
+      'popup=yes,width=' + w + ',height=' + h + ',left=0,top=0');
+    if (janela) { try { janela.focus(); } catch (e) {} }
+    else { window.open(link.href, '_blank'); }
+  }
   // Clique normal, clique com o botao do meio (auxclick) e botao direito
   // ("Abrir em nova guia"): todos marcam o inicio do tempo
   document.addEventListener('click', iniciar, true);
+  document.addEventListener('click', abrirNaJanela, true);
   document.addEventListener('auxclick', function (ev) { if (ev.button === 1) iniciar(ev); }, true);
   document.addEventListener('contextmenu', iniciar, true);
 })();
