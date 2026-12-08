@@ -630,6 +630,29 @@ def solicitacoes_feitas(colab):
             if status_registro(r) in ("feito", "outro") and not os_retornou(r, carregado)}
 
 
+def solicitacoes_executadas_hop():
+    """Nº das OS encerradas no HOP (Feito ou Encerrado por outro, de qualquer
+    colaborador) que saem do grafico do Tramite e dos cards do topo.
+    A OS volta assim que um relatorio carregado DEPOIS do Feito ainda a traz em
+    aberto (nao foi encerrada no sistema). Se ela ja saiu do relatorio, nada muda."""
+    carregado = relatorio_carregado_em()
+    ultimos = {}
+    for r in load_tempos():  # o registro mais recente de cada OS
+        ultimos[_chave_os(r.get("solicitacao"))] = r
+    executadas = set()
+    for sol, r in ultimos.items():
+        if status_registro(r) not in ("feito", "outro"):
+            continue
+        try:
+            fim_dt = datetime.strptime(r.get("fim"), "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError):
+            continue
+        if carregado is not None and carregado > fim_dt:
+            continue  # relatorio novo e a OS segue em aberto: volta a contar
+        executadas.add(sol)
+    return executadas
+
+
 def _fila_css():
     st.markdown(
         """
@@ -2720,8 +2743,16 @@ if selected_tipos:
 if selected_cidades:
     df_view = df_view[mascara_cidades(df_view, selected_cidades)]
 
-total_os = len(df_view)
-os_por_dia = df_view.groupby(df_view["Data Tramite"].dt.date).size()
+# OS executadas no HOP (Feito / Encerrado por outro) saem do grafico do Tramite
+# e dos cards ate o proximo relatorio (se ainda estiverem abertas nele, voltam)
+_executadas_hop = solicitacoes_executadas_hop()
+if _executadas_hop and "Nº da Solicitação" in df_view.columns:
+    df_aberto = df_view[~df_view["Nº da Solicitação"].map(_chave_os).isin(_executadas_hop)]
+else:
+    df_aberto = df_view
+
+total_os = len(df_aberto)
+os_por_dia = df_aberto.groupby(df_aberto["Data Tramite"].dt.date).size()
 dia_mais_antigo = os_por_dia.index.min() if not os_por_dia.empty else date.today()
 qtd_dia_antigo = os_por_dia.get(dia_mais_antigo, 0)
 
@@ -2729,7 +2760,7 @@ qtd_dia_antigo = os_por_dia.get(dia_mais_antigo, 0)
 # Cards de metricas
 # ---------------------------------------------------------------------------
 # Calcular cidade mais atrasada
-df_cidade_src = df_view
+df_cidade_src = df_aberto
 cidade_atrasada = "-"
 qtd_cidade_atrasada = 0
 if not df_cidade_src.empty and "Zona Ligacao" in df_cidade_src.columns and "Data Tramite" in df_cidade_src.columns:
@@ -2743,7 +2774,7 @@ if not df_cidade_src.empty and "Zona Ligacao" in df_cidade_src.columns and "Data
         zonas_da_cidade = [z for z, c in ZONA_CIDADE.items() if c == cidade_atrasada]
         qtd_cidade_atrasada = len(df_cidade_src[df_cidade_src["Zona Ligacao"].isin(zonas_da_cidade)])
 
-tipos_count = df_view["Tipo de Solicitação"].nunique() if not df_view.empty else 0
+tipos_count = df_aberto["Tipo de Solicitação"].nunique() if not df_aberto.empty else 0
 
 # TMAX: dias entre hoje e o tramite mais antigo em aberto (ontem = TMAX 1).
 # Mesma regra da medida do BI: ignora datas futuras. Usa df_view, entao
@@ -2752,8 +2783,8 @@ hoje_br = datetime.now(BR_TZ).date()
 tmax = None
 tmax_data = None
 # Devolucao de Valores (prazo de 10 dias) fica fora do TMAX do card.
-if "Data Tramite" in df_view.columns:
-    df_tmax = df_view[~eh_devolucao(df_view)] if not df_view.empty else df_view
+if "Data Tramite" in df_aberto.columns:
+    df_tmax = df_aberto[~eh_devolucao(df_aberto)] if not df_aberto.empty else df_aberto
     datas_tramite = df_tmax["Data Tramite"].dropna().dt.date
     datas_tramite = datas_tramite[datas_tramite <= hoje_br]
     if not datas_tramite.empty:
@@ -2864,8 +2895,8 @@ with tab_acomp:
             # Eixo x numerico (0, 1, 2...) com os rotulos dd/mm, para a curva
             # e o degrade poderem ser desenhados entre os dias.
             verde, vermelho, laranja = COR_ATRASO["verde"], COR_ATRASO["vermelho"], COR_ATRASO["laranja"]
-            dev_view = eh_devolucao(df_view)
-            datas_nao_dev = set(df_view.loc[~dev_view, "Data Tramite"].dropna().dt.date)
+            dev_view = eh_devolucao(df_aberto)
+            datas_nao_dev = set(df_aberto.loc[~dev_view, "Data Tramite"].dropna().dt.date)
             idades_dia = dias_em_aberto(pd.to_datetime(os_dia_df["Data"])).tolist()
             cores_dia = [
                 verde if idade <= ATRASO_LIMITE else (vermelho if dia in datas_nao_dev else laranja)
