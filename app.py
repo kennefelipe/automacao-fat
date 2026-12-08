@@ -653,6 +653,28 @@ def solicitacoes_executadas_hop():
     return executadas
 
 
+def _periodo_vg_css():
+    """Filtro de periodo da Pendentes no canto direito da barra Pendentes/Encerradas."""
+    st.markdown(
+        """
+        <style>
+        /* So o bloco de sub-abas (Pendentes/Encerradas), nao o de fora */
+        [data-testid="stTabs"]:has(.st-key-vg_periodo_box):not(:has([data-testid="stTabs"] .st-key-vg_periodo_box)) {
+            position: relative;
+        }
+        .st-key-vg_periodo_box {
+            position: absolute !important;
+            top: 0;
+            right: 0;
+            width: 260px !important;
+            z-index: 5;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def _fila_css():
     st.markdown(
         """
@@ -3270,6 +3292,31 @@ if st.session_state.is_admin:
     with tab_overview:
         sub_pend, sub_enc = st.tabs(["Pendentes", "Encerradas"])
         with sub_pend:
+            _periodo_vg_css()
+            # Periodo (Data Tramite), no canto da barra Pendentes/Encerradas.
+            # Vazio = todos os dias. Vale so para a Pendentes.
+            datas_pend = df_mapa["Data Tramite"].dropna().dt.date if "Data Tramite" in df_mapa.columns else pd.Series(dtype=object)
+            with st.container(key="vg_periodo_box"):
+                periodo_vg = st.date_input(
+                    "Período (Data Trâmite)",
+                    value=(),
+                    min_value=datas_pend.min() if not datas_pend.empty else None,
+                    max_value=datas_pend.max() if not datas_pend.empty else None,
+                    format="DD/MM/YYYY",
+                    key="vg_periodo",
+                    label_visibility="collapsed",
+                    help="Período pela Data Trâmite. Vazio = todos os dias.",
+                )
+            periodo_vg = tuple(periodo_vg) if isinstance(periodo_vg, (list, tuple)) else (periodo_vg,)
+            periodo_vg = tuple(d for d in periodo_vg if d is not None)
+            df_dia_vg, df_mapa_vg = df_dia, df_mapa
+            if periodo_vg:
+                p_ini, p_fim = periodo_vg[0], periodo_vg[-1]  # so o 1o dia escolhido: aquele dia
+                def _no_periodo(d_):
+                    dd = d_["Data Tramite"].dt.date
+                    return d_[(dd >= p_ini) & (dd <= p_fim)]
+                df_dia_vg, df_mapa_vg = _no_periodo(df_dia), _no_periodo(df_mapa)
+
             # Nota dos filtros ativos (dia + tipo + colaborador vindos do topo da tela)
             filtros_ativos = []
             if not is_todos:
@@ -3279,6 +3326,10 @@ if st.session_state.is_admin:
                                       else f"{len(selected_tipos)} tipos de servico")
             if selected_dia is not None:
                 filtros_ativos.append(selected_dia.strftime("%d/%m/%Y"))
+            if periodo_vg:
+                filtros_ativos.append(
+                    p_ini.strftime("%d/%m/%Y") if p_ini == p_fim
+                    else f"{p_ini.strftime('%d/%m/%Y')} a {p_fim.strftime('%d/%m/%Y')}")
             if filtros_ativos:
                 st.markdown(
                     '<span class="hub-chip hub-chip--accent"><span class="hub-chip__dot"></span>'
@@ -3292,13 +3343,13 @@ if st.session_state.is_admin:
                 st.markdown(panel_header("Top 15 Cidades com Mais OS Pendente", "building",
                                          "Top 15", variante="card"), unsafe_allow_html=True)
                 # df_dia ja carrega dia + tipo + colaborador selecionados no topo
-                if "Zona Ligacao" in df_dia.columns and not df_dia.empty:
-                    df_city = df_dia.copy()
+                if "Zona Ligacao" in df_dia_vg.columns and not df_dia_vg.empty:
+                    df_city = df_dia_vg.copy()
                     df_city["Cidade"] = df_city["Zona Ligacao"].map(ZONA_CIDADE)
                     city_counts = df_city["Cidade"].dropna().value_counts().head(15)
                     if not city_counts.empty:
                         # Barras no padrao do Tipo de Servico, em vermelho
-                        st.markdown(barras_html(list(city_counts.items()), len(df_dia),
+                        st.markdown(barras_html(list(city_counts.items()), len(df_dia_vg),
                                                 cor="#FF6B6B"),
                                     unsafe_allow_html=True)
                     else:
@@ -3308,7 +3359,7 @@ if st.session_state.is_admin:
 
             with col_chart2:
                 # Ranking recalculado sobre o dia + tipo selecionados (todos os colaboradores)
-                dist_adm = distribute_os(df_mapa)
+                dist_adm = distribute_os(df_mapa_vg)
                 colab_os = {name: len(d) for name, d in dist_adm.items() if not d.empty}
                 colab_os = dict(sorted(colab_os.items(), key=lambda x: x[1], reverse=True))
                 values = list(colab_os.values())
