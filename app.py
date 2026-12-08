@@ -125,44 +125,66 @@ with open(os.path.join(_ASSETS, "hub.css"), encoding="utf-8") as _f:
     st.markdown(f"<style>{_f.read()}{HUB_LOADER_CSS}</style>{HUB_LOADER_HTML}", unsafe_allow_html=True)
 with open(os.path.join(_ASSETS, "hub_nav.js"), encoding="utf-8") as _f:
     _HUB_NAV_JS = _f.read()
-# Ponte do botao "Abrir SCAE" (fila de analise): o clique no link abre o SCAE
-# numa JANELA separada, sempre a mesma ("scae_hop"): depois de arrastada para o
-# segundo monitor, as proximas OS abrem nela, la mesmo. Tambem copia o nº da
-# ligacao e aperta o botao escondido que marca o inicio do tempo no HOP.
-# Fica no documento todo; registrado uma vez so.
+# Ponte do botao "Abrir SCAE" (fila de analise): copia o nº da ligacao e aperta
+# o botao escondido que marca o inicio do tempo no HOP. Fica no documento todo;
+# registrado uma vez so.
+# Clique normal: abre o SCAE numa JANELA separada, sempre a mesma: depois de
+# arrastada para o segundo monitor, as proximas OS carregam nela, la mesmo.
+# Essa parte tem a sua propria trava (__hubScaeJanela3): numa pagina do HOP que
+# ja estava aberta quando o app foi atualizado, a ponte antiga continua
+# registrada e a trava antiga impediria a janela de passar a funcionar.
 _SCAE_JS = """
 (function () {
-  if (window.__hubScaeBridge) return;
-  window.__hubScaeBridge = true;
-  function iniciar(ev) {
-    var link = ev.target.closest('[class*="st-key-scaelink_"] a');
-    if (!link) return;
-    var caixa = link.closest('[class*="st-key-scaelink_"]');
-    var m = /st-key-scaelink_([A-Za-z0-9]+)_([A-Za-z0-9]*)/.exec(caixa.className);
-    if (!m) return;
-    if (m[2] && navigator.clipboard) { navigator.clipboard.writeText(m[2]).catch(function () {}); }
-    var btn = document.querySelector('.st-key-iniciar_' + m[1] + ' button');
-    if (btn) { setTimeout(function () { btn.click(); }, 50); }
+  function linkScae(ev) { return ev.target.closest('[class*="st-key-scaelink_"] a'); }
+  if (!window.__hubScaeBridge) {
+    window.__hubScaeBridge = true;
+    var iniciar = function (ev) {
+      var link = linkScae(ev);
+      if (!link) return;
+      var caixa = link.closest('[class*="st-key-scaelink_"]');
+      var m = /st-key-scaelink_([A-Za-z0-9]+)_([A-Za-z0-9]*)/.exec(caixa.className);
+      if (!m) return;
+      if (m[2] && navigator.clipboard) { navigator.clipboard.writeText(m[2]).catch(function () {}); }
+      var btn = document.querySelector('.st-key-iniciar_' + m[1] + ' button');
+      if (btn) { setTimeout(function () { btn.click(); }, 50); }
+    };
+    // Clique normal, clique com o botao do meio (auxclick) e botao direito
+    // ("Abrir em nova guia"): todos marcam o inicio do tempo
+    document.addEventListener('click', iniciar, true);
+    document.addEventListener('auxclick', function (ev) { if (ev.button === 1) iniciar(ev); }, true);
+    document.addEventListener('contextmenu', iniciar, true);
   }
-  // Clique normal: abre na janela "scae_hop" (reaproveitada). Se o navegador
-  // bloquear a janela, abre numa aba nova como antes.
-  function abrirNaJanela(ev) {
-    if (ev.button !== 0 || ev.ctrlKey || ev.shiftKey || ev.metaKey || ev.altKey) return;
-    var link = ev.target.closest('[class*="st-key-scaelink_"] a');
-    if (!link) return;
-    ev.preventDefault();
-    var w = screen.availWidth || 1280, h = screen.availHeight || 800;
-    var janela = window.open(link.href, 'scae_hop',
-      'popup=yes,width=' + w + ',height=' + h + ',left=0,top=0');
-    if (janela) { try { janela.focus(); } catch (e) {} }
-    else { window.open(link.href, '_blank'); }
+  if (!window.__hubScaeJanela3) {
+    window.__hubScaeJanela3 = true;
+    var janelaScae = null;  // a janela do SCAE aberta pelo HOP (reaproveitada)
+    // Todo "Abrir SCAE" da fila: o da vez (scaelink_) e o de OS ja aberta (scaeabrir_)
+    var linkJanela = function (ev) {
+      return ev.target.closest('[class*="st-key-scaelink_"] a, [class*="st-key-scaeabrir_"] a');
+    };
+    document.addEventListener('click', function (ev) {
+      if (ev.button !== 0 || ev.ctrlKey || ev.shiftKey || ev.metaKey || ev.altKey) return;
+      var link = linkJanela(ev);
+      if (!link) return;
+      ev.preventDefault();
+      var janela = null;
+      // 1) Janela do SCAE ainda aberta: carrega a OS nela (fica onde esta)
+      if (janelaScae && !janelaScae.closed) {
+        try { janelaScae.location.href = link.href; janela = janelaScae; } catch (e) { janela = null; }
+      }
+      // 2) Senao, abre (ou acha pelo nome) a janela "scae_hop"
+      if (!janela) {
+        var w = screen.availWidth || 1280, h = screen.availHeight || 800;
+        janela = window.open(link.href, 'scae_hop',
+          'popup=yes,width=' + w + ',height=' + h + ',left=0,top=0');
+      }
+      if (janela) {
+        janelaScae = janela;
+        try { janela.focus(); } catch (e) {}
+      } else {
+        window.open(link.href, '_blank');  // navegador nao deixou abrir a janela
+      }
+    }, true);
   }
-  // Clique normal, clique com o botao do meio (auxclick) e botao direito
-  // ("Abrir em nova guia"): todos marcam o inicio do tempo
-  document.addEventListener('click', iniciar, true);
-  document.addEventListener('click', abrirNaJanela, true);
-  document.addEventListener('auxclick', function (ev) { if (ev.button === 1) iniciar(ev); }, true);
-  document.addEventListener('contextmenu', iniciar, true);
 })();
 """
 JS_OK = True
@@ -1047,8 +1069,10 @@ def _fila_linha_botoes(l, colab, modo, voltou=False, sem_animacao=False):
                               on_click=iniciar_analise, args=(colab, info),
                               use_container_width=True)
         else:
-            # Ja aberta: reabrir o SCAE nao reinicia o tempo
-            st.link_button("Abrir SCAE", link_scae(l["ligacao"]), icon=":material/open_in_new:", use_container_width=True)
+            # Ja aberta: reabrir o SCAE nao reinicia o tempo (o container so
+            # serve para o JS abrir o link na mesma janela do SCAE)
+            with st.container(key=f"scaeabrir_{sol_id}"):
+                st.link_button("Abrir SCAE", link_scae(l["ligacao"]), icon=":material/open_in_new:", use_container_width=True)
 
         # Coluna Status: Feito / Aguardando retorno / Encerrado por outro
         with st.container(key=f"acoes_{sol_id}"):
