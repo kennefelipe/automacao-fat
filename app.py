@@ -128,15 +128,19 @@ with open(os.path.join(_ASSETS, "hub_nav.js"), encoding="utf-8") as _f:
 # Ponte do botao "Abrir SCAE" (fila de analise): o clique no link abre o SCAE
 # numa aba nova, copia o nº da ligacao e aperta o botao escondido que marca o
 # inicio do tempo no HOP. Fica no documento todo; registrado uma vez so.
+# (Nomes novos - scaeaba_ / __hubScaeAba - de proposito: uma pagina do HOP que
+# ficou aberta com o teste antigo da "janela do SCAE" ainda tem aquele codigo
+# registrado; com os nomes novos ele nao acha mais o botao e o link volta a
+# abrir numa aba nova, sem precisar recarregar a pagina.)
 _SCAE_JS = """
 (function () {
-  if (window.__hubScaeBridge) return;
-  window.__hubScaeBridge = true;
+  if (window.__hubScaeAba) return;
+  window.__hubScaeAba = true;
   function iniciar(ev) {
-    var link = ev.target.closest('[class*="st-key-scaelink_"] a');
+    var link = ev.target.closest('[class*="st-key-scaeaba_"] a');
     if (!link) return;
-    var caixa = link.closest('[class*="st-key-scaelink_"]');
-    var m = /st-key-scaelink_([A-Za-z0-9]+)_([A-Za-z0-9]*)/.exec(caixa.className);
+    var caixa = link.closest('[class*="st-key-scaeaba_"]');
+    var m = /st-key-scaeaba_([A-Za-z0-9]+)_([A-Za-z0-9]*)/.exec(caixa.className);
     if (!m) return;
     if (m[2] && navigator.clipboard) { navigator.clipboard.writeText(m[2]).catch(function () {}); }
     var btn = document.querySelector('.st-key-iniciar_' + m[1] + ' button');
@@ -1020,7 +1024,7 @@ def _fila_linha_botoes(l, colab, modo, voltou=False, sem_animacao=False):
 
         # Coluna SCAE
         if modo == "vez":
-            with st.container(key=f"scaelink_{sol_id}_{lig_id}"):
+            with st.container(key=f"scaeaba_{sol_id}_{lig_id}"):
                 st.link_button("Abrir SCAE", link_scae(l["ligacao"]), icon=":material/open_in_new:", use_container_width=True)
                 if JS_OK:
                     # Apertado pelo JS quando o link e clicado (marca o inicio)
