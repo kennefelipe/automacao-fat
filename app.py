@@ -2804,15 +2804,17 @@ elif not is_todos:
 
 st.markdown("<div style='height: 20px'></div>", unsafe_allow_html=True)
 
-# Logado como admin, o Painel Administrativo vira a segunda aba.
+# Logado como admin, as abas do antigo Painel Administrativo ficam ao lado de
+# Acompanhamento (sem a aba intermediaria "Painel Administrativo").
 # (A aba "Mapa de Cobertura" foi retirada em 07/12/2026: o mapa pesava muito na
 # memoria do Streamlit Cloud e derrubava o app.)
 nomes_abas = ["Acompanhamento"]
 if st.session_state.is_admin:
-    nomes_abas.append("Painel Administrativo")
+    nomes_abas += ["Visão Geral", "Cobertura de Ausencias", "Tempos de Análise", "Auditoria"]
 abas = st.tabs(nomes_abas)
 tab_acomp = abas[0]
-tab_admin = abas[1] if st.session_state.is_admin else None
+if st.session_state.is_admin:
+    tab_overview, tab_absence, tab_tempos, tab_audit = abas[1:]
 
 with tab_acomp:
     # ---------------------------------------------------------------------------
@@ -3230,26 +3232,13 @@ if selected_dia is not None:
 # PAINEL ADMINISTRATIVO
 # ===========================================================================
 if st.session_state.is_admin:
-    with tab_admin:
-        st.markdown("<div style='height: 18px'></div>", unsafe_allow_html=True)
-        st.markdown(
-            '<div class="hub-admin"><div class="hub-admin__title">'
-            f'<span class="hub-kpi__icon" style="position:static">{svg_icon("shield")}</span>'
-            '<div><strong>Painel Administrativo</strong><small>Visão gerencial da equipe</small></div>'
-            '</div><span class="hub-chip hub-chip--accent"><span class="hub-chip__dot"></span>'
-            'Acesso restrito</span></div>',
-            unsafe_allow_html=True,
-        )
 
-        tab_overview, tab_encerradas, tab_absence, tab_tempos, tab_audit = st.tabs(
-            ["Visao Geral", "Encerradas", "Cobertura de Ausencias", "Tempos de Análise",
-             "Historico / Auditoria"]
-        )
-
-        # -----------------------------------------------------------------------
-        # Tab: Visao Geral (Top cidades + Ranking colaboradores)
-        # -----------------------------------------------------------------------
-        with tab_overview:
+    # -----------------------------------------------------------------------
+    # Tab: Visao Geral (Top cidades + Ranking colaboradores)
+    # -----------------------------------------------------------------------
+    with tab_overview:
+        sub_pend, sub_enc = st.tabs(["Pendentes", "Encerradas"])
+        with sub_pend:
             # Nota dos filtros ativos (dia + tipo + colaborador vindos do topo da tela)
             filtros_ativos = []
             if not is_todos:
@@ -3308,7 +3297,7 @@ if st.session_state.is_admin:
         # -----------------------------------------------------------------------
         # Tab: Encerradas (so existe quando o relatorio traz abertas + encerradas)
         # -----------------------------------------------------------------------
-        with tab_encerradas:
+        with sub_enc:
             st.markdown(panel_header("Solicitações Encerradas por Usuário", "check", variante="tab"),
                         unsafe_allow_html=True)
 
@@ -3359,262 +3348,262 @@ if st.session_state.is_admin:
                     st.markdown(barras_html(itens_enc, int(enc_counts.sum()), cor="#00D4AA"),
                                 unsafe_allow_html=True)
 
-        # -----------------------------------------------------------------------
-        # Tab: Cobertura de Ausencias
-        # -----------------------------------------------------------------------
-        with tab_absence:
-            st.markdown(panel_header("Cobertura de Ausências", "users", variante="tab"),
-                        unsafe_allow_html=True)
-            st.caption("Selecione o colaborador ausente e defina o redirecionamento das OS.")
+    # -----------------------------------------------------------------------
+    # Tab: Cobertura de Ausencias
+    # -----------------------------------------------------------------------
+    with tab_absence:
+        st.markdown(panel_header("Cobertura de Ausências", "users", variante="tab"),
+                    unsafe_allow_html=True)
+        st.caption("Selecione o colaborador ausente e defina o redirecionamento das OS.")
 
-            if not COLABORADORES_ZONAS:
-                st.info("Configure os colaboradores primeiro.")
-            else:
-                absence = load_absence_config()
-                all_collabs = list(COLABORADORES_ZONAS.keys())
+        if not COLABORADORES_ZONAS:
+            st.info("Configure os colaboradores primeiro.")
+        else:
+            absence = load_absence_config()
+            all_collabs = list(COLABORADORES_ZONAS.keys())
 
-                col_a1, col_a2 = st.columns(2)
+            col_a1, col_a2 = st.columns(2)
 
-                with col_a1:
-                    st.markdown("**Registrar Ausencia**")
-                    absent_colab = st.selectbox("Colaborador ausente", all_collabs, key="absent_select")
-                    redirect_mode = st.radio(
-                        "Redirecionamento",
-                        ["Redirecionar para colega especifico", "Distribuir para todos"],
-                        key="redirect_mode",
-                    )
-
-                    target_colab = None
-                    if redirect_mode == "Redirecionar para colega especifico":
-                        available = [c for c in all_collabs if c != absent_colab]
-                        target_colab = st.selectbox("Redirecionar para", available, key="target_select")
-
-                    # Dias (Data Tramite) das OS do ausente que serao redistribuidas.
-                    # Vazio = todos os dias. Os dias nao escolhidos ficam com ele.
-                    # Segue o filtro Tipo de Servico da sidebar: so as OS desses
-                    # tipos aparecem aqui e so elas sao redistribuidas.
-                    codigos_df, _ = serie_codigos(df)
-                    exclusivos_aus = [c for c, d in CODIGOS_EXCLUSIVOS.items() if d == absent_colab]
-                    do_ausente = (df["Zona Ligacao"].isin(zonas_do_colaborador(absent_colab))
-                                  | codigos_df.isin(exclusivos_aus)) & _dos_tipos(df, selected_tipos)
-                    qtd_por_dia = (df.loc[do_ausente, "Data Tramite"].dropna().dt.date
-                                   .value_counts().sort_index())
-                    dias_escolhidos = st.multiselect(
-                        "Dias a redistribuir (Data Trâmite)",
-                        list(qtd_por_dia.index),
-                        format_func=lambda d: f"{d.strftime('%d/%m/%Y')} ({qtd_por_dia[d]} OS)",
-                        placeholder="Todos os dias",
-                        key=f"absent_dias_{absent_colab}_{'|'.join(selected_tipos)}",
-                    )
-                    if selected_tipos:
-                        st.caption("Só as OS do filtro Tipo de Serviço serão redistribuídas: "
-                                   + ", ".join(selected_tipos))
-
-                    if st.button("Confirmar Ausencia", key="btn_confirm_absence", use_container_width=True):
-                        config = {
-                            "redirect_to": target_colab if redirect_mode == "Redirecionar para colega especifico" else None,
-                            "distribute_all": redirect_mode == "Distribuir para todos",
-                            "dias": [d.isoformat() for d in dias_escolhidos],
-                            "tipos": list(selected_tipos),
-                            "registered_at": datetime.now(BR_TZ).strftime("%d/%m/%Y %H:%M:%S"),
-                        }
-                        absence[absent_colab] = config
-                        save_absence_config(absence)
-                        limpar_redistribuicao(absent_colab)  # nova ausencia: reparte do zero
-                        add_audit_entry(absent_colab, f"ausencia_registrada -> {target_colab or 'todos'}")
-                        st.success(f"Ausencia de {absent_colab} registrada!")
-                        st.rerun()
-
-                with col_a2:
-                    st.markdown("**Ausencias Ativas**")
-                    if absence:
-                        for colab, info in absence.items():
-                            dest = info.get("redirect_to", "Todos")
-                            if info.get("distribute_all"):
-                                dest = "Distribuido para todos"
-                            registered = info.get("registered_at", "")
-                            dias_cfg = sorted(info.get("dias") or [])
-                            dias_txt = (", ".join(datetime.strptime(d, "%Y-%m-%d").strftime("%d/%m")
-                                                  for d in dias_cfg)
-                                        if dias_cfg else "Todos os dias")
-                            tipos_txt = _esc(", ".join(info.get("tipos") or [])) or "Todos os tipos"
-
-                            st.markdown(f"""
-                            <div style="background: rgba(255,77,77,0.08); border: 1px solid rgba(255,77,77,0.2);
-                                        border-radius: 8px; padding: 12px; margin-bottom: 8px;">
-                                <div style="color: #FF6B6B; font-weight: 600;">{colab}</div>
-                                <div style="color: rgba(255,255,255,0.5); font-size: 12px;">
-                                    Redirecionado para: {dest}<br>
-                                    Dias redistribuídos: {dias_txt}<br>
-                                    Tipos redistribuídos: {tipos_txt}<br>
-                                    Registrado em: {registered}
-                                </div>
-                            </div>
-                            """, unsafe_allow_html=True)
-
-                        st.markdown("")
-                        remove_colab = st.selectbox("Remover ausencia de", list(absence.keys()), key="remove_abs")
-                        if st.button("Remover Ausencia", key="btn_remove_absence", use_container_width=True):
-                            del absence[remove_colab]
-                            save_absence_config(absence)
-                            limpar_redistribuicao(remove_colab)
-                            add_audit_entry(remove_colab, "ausencia_removida")
-                            st.success(f"Ausencia de {remove_colab} removida!")
-                            st.rerun()
-                    else:
-                        st.info("Nenhuma ausencia registrada.")
-
-        # -----------------------------------------------------------------------
-        # Tab: Historico / Auditoria
-        # -----------------------------------------------------------------------
-        # -----------------------------------------------------------------------
-        # Tab: Tempos de Analise (botoes Abrir SCAE / Feito da fila)
-        # -----------------------------------------------------------------------
-        with tab_tempos:
-            st.markdown(panel_header("Tempos de Análise", "alarm", variante="tab"),
-                        unsafe_allow_html=True)
-            st.caption("Tempo entre o clique em Abrir SCAE e o clique em Feito, por OS. "
-                       "Os registros somem quando o app reinicia (commit ou app dormindo): "
-                       "baixe o Excel no fim do dia e salve na pasta do OneDrive.")
-            df_t = pd.DataFrame(load_tempos())
-            if df_t.empty:
-                st.info("Nenhuma análise registrada ainda.")
-            else:
-                if "duracao_seg" not in df_t.columns:
-                    df_t["duracao_seg"] = None
-                df_t["_status"] = [status_registro(r) for r in df_t.to_dict("records")]
-                # Tempo vale so para as Feitas (inclui a 1a analise das que
-                # ficaram aguardando retorno); "Encerrado por outro" nao conta tempo
-                todas_feitas = df_t[(df_t["_status"] == "feito") & df_t["duracao_seg"].notna()].copy()
-                todas_feitas["duracao_seg"] = todas_feitas["duracao_seg"].astype(float)
-                # Tempo suspeito: Feito com menos de 10 s (provavel Abrir SCAE clicado so
-                # no fim da analise). Fica fora das medias para nao distorcer.
-                suspeitas_t = todas_feitas[todas_feitas["duracao_seg"] < TEMPO_SUSPEITO_SEG]
-                feitas_t = todas_feitas[todas_feitas["duracao_seg"] >= TEMPO_SUSPEITO_SEG]
-                c1, c2, c3, c4, c5, c6 = st.columns(6)
-                c1.metric("OS feitas", fmt_int(len(todas_feitas)))
-                c2.metric("Em andamento", fmt_int(int((df_t["_status"] == "andamento").sum())))
-                c3.metric("Aguardando retorno", fmt_int(int((df_t["_status"] == "aguardando").sum())))
-                c4.metric("Encerradas por outro", fmt_int(int((df_t["_status"] == "outro").sum())))
-                c5.metric(f"Tempo suspeito (<{TEMPO_SUSPEITO_SEG}s)", fmt_int(len(suspeitas_t)),
-                          help="Feito com menos de 10 segundos: provavelmente o Abrir SCAE foi clicado "
-                               "só no fim da análise. Não entra nas médias.")
-                c6.metric("Tempo mediano por OS",
-                          fmt_duracao(feitas_t["duracao_seg"].median()) if len(feitas_t) else "-")
-                if len(suspeitas_t):
-                    st.caption(f"{len(suspeitas_t)} análise(s) com tempo suspeito (menos de "
-                               f"{TEMPO_SUSPEITO_SEG}s) ficaram fora das médias abaixo.")
-
-                if len(feitas_t):
-                    # Mediana: alguem que esqueceu a OS aberta nao distorce o numero
-                    def _resumo(col):
-                        g = feitas_t.groupby(col)["duracao_seg"]
-                        r = pd.DataFrame({
-                            "OS": g.size(),
-                            "Tempo mediano": g.median().map(fmt_duracao),
-                            "Tempo médio": g.mean().map(fmt_duracao),
-                            "Mais rápida": g.min().map(fmt_duracao),
-                            "Mais demorada": g.max().map(fmt_duracao),
-                        })
-                        return r.sort_values("OS", ascending=False).reset_index()
-
-                    st.markdown('<p class="hub-label">Por tipo de solicitação</p>', unsafe_allow_html=True)
-                    st.dataframe(_resumo("tipo").rename(columns={"tipo": "Tipo de Solicitação"}),
-                                 use_container_width=True, hide_index=True)
-                    st.markdown('<p class="hub-label">Por colaborador</p>', unsafe_allow_html=True)
-                    st.dataframe(_resumo("colaborador").rename(columns={"colaborador": "Colaborador"}),
-                                 use_container_width=True, hide_index=True)
-
-                st.markdown('<p class="hub-label">Registros</p>', unsafe_allow_html=True)
-                nomes_status = {"andamento": "Em andamento", "aguardando": "Aguardando retorno",
-                                "feito": "Feito", "outro": "Encerrado por outro colaborador"}
-                registros_t = df_t.assign(Status=df_t["_status"].map(nomes_status)).drop(
-                    columns=["_status", "status", "aguardando_desde"], errors="ignore").rename(columns={
-                    "colaborador": "Colaborador", "solicitacao": "Nº da Solicitação",
-                    "ligacao": "Nº Ligação", "tipo": "Tipo de Solicitação", "cidade": "Cidade",
-                    "data_tramite": "Data Trâmite", "inicio": "Início", "fim": "Fim",
-                    "duracao_seg": "Duração (s)",
-                })
-                registros_t["Duração"] = registros_t["Duração (s)"].map(
-                    lambda v: fmt_duracao(v) if pd.notna(v) else "-")
-                registros_t["Tempo suspeito"] = [
-                    "Sim" if (stt == "Feito" and pd.notna(v) and float(v) < TEMPO_SUSPEITO_SEG) else ""
-                    for stt, v in zip(registros_t["Status"], registros_t["Duração (s)"])
-                ]
-                registros_t = registros_t.sort_values("Início", ascending=False, na_position="last")
-                st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
-
-                buf_t = BytesIO()
-                registros_t.to_excel(buf_t, index=False)
-                st.download_button(
-                    "Baixar tempos (Excel)",
-                    data=buf_t.getvalue(),
-                    file_name=f"tempos_analise_{datetime.now(BR_TZ).strftime('%Y%m%d_%H%M')}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    key="btn_baixar_tempos",
-                    use_container_width=True,
+            with col_a1:
+                st.markdown("**Registrar Ausencia**")
+                absent_colab = st.selectbox("Colaborador ausente", all_collabs, key="absent_select")
+                redirect_mode = st.radio(
+                    "Redirecionamento",
+                    ["Redirecionar para colega especifico", "Distribuir para todos"],
+                    key="redirect_mode",
                 )
 
-        with tab_audit:
-            st.markdown(panel_header("Histórico / Auditoria", "history", variante="tab"),
-                        unsafe_allow_html=True)
-            st.caption("Registro de todas as ações realizadas no sistema.")
+                target_colab = None
+                if redirect_mode == "Redirecionar para colega especifico":
+                    available = [c for c in all_collabs if c != absent_colab]
+                    target_colab = st.selectbox("Redirecionar para", available, key="target_select")
 
-            audit_log = load_audit_log()
+                # Dias (Data Tramite) das OS do ausente que serao redistribuidas.
+                # Vazio = todos os dias. Os dias nao escolhidos ficam com ele.
+                # Segue o filtro Tipo de Servico da sidebar: so as OS desses
+                # tipos aparecem aqui e so elas sao redistribuidas.
+                codigos_df, _ = serie_codigos(df)
+                exclusivos_aus = [c for c, d in CODIGOS_EXCLUSIVOS.items() if d == absent_colab]
+                do_ausente = (df["Zona Ligacao"].isin(zonas_do_colaborador(absent_colab))
+                              | codigos_df.isin(exclusivos_aus)) & _dos_tipos(df, selected_tipos)
+                qtd_por_dia = (df.loc[do_ausente, "Data Tramite"].dropna().dt.date
+                               .value_counts().sort_index())
+                dias_escolhidos = st.multiselect(
+                    "Dias a redistribuir (Data Trâmite)",
+                    list(qtd_por_dia.index),
+                    format_func=lambda d: f"{d.strftime('%d/%m/%Y')} ({qtd_por_dia[d]} OS)",
+                    placeholder="Todos os dias",
+                    key=f"absent_dias_{absent_colab}_{'|'.join(selected_tipos)}",
+                )
+                if selected_tipos:
+                    st.caption("Só as OS do filtro Tipo de Serviço serão redistribuídas: "
+                               + ", ".join(selected_tipos))
 
-            if audit_log:
-                audit_df = pd.DataFrame(audit_log)
-                audit_df = audit_df.sort_values("timestamp", ascending=False)
+                if st.button("Confirmar Ausencia", key="btn_confirm_absence", use_container_width=True):
+                    config = {
+                        "redirect_to": target_colab if redirect_mode == "Redirecionar para colega especifico" else None,
+                        "distribute_all": redirect_mode == "Distribuir para todos",
+                        "dias": [d.isoformat() for d in dias_escolhidos],
+                        "tipos": list(selected_tipos),
+                        "registered_at": datetime.now(BR_TZ).strftime("%d/%m/%Y %H:%M:%S"),
+                    }
+                    absence[absent_colab] = config
+                    save_absence_config(absence)
+                    limpar_redistribuicao(absent_colab)  # nova ausencia: reparte do zero
+                    add_audit_entry(absent_colab, f"ausencia_registrada -> {target_colab or 'todos'}")
+                    st.success(f"Ausencia de {absent_colab} registrada!")
+                    st.rerun()
 
-                # Filtros
-                col_f1, col_f2 = st.columns(2)
-                with col_f1:
-                    filter_colab = st.multiselect(
-                        "Filtrar por colaborador",
-                        audit_df["colaborador"].unique().tolist(),
-                        key="filter_audit_colab",
-                    )
-                with col_f2:
-                    filter_action = st.multiselect(
-                        "Filtrar por acao",
-                        audit_df["action"].unique().tolist(),
-                        key="filter_audit_action",
-                    )
+            with col_a2:
+                st.markdown("**Ausencias Ativas**")
+                if absence:
+                    for colab, info in absence.items():
+                        dest = info.get("redirect_to", "Todos")
+                        if info.get("distribute_all"):
+                            dest = "Distribuido para todos"
+                        registered = info.get("registered_at", "")
+                        dias_cfg = sorted(info.get("dias") or [])
+                        dias_txt = (", ".join(datetime.strptime(d, "%Y-%m-%d").strftime("%d/%m")
+                                              for d in dias_cfg)
+                                    if dias_cfg else "Todos os dias")
+                        tipos_txt = _esc(", ".join(info.get("tipos") or [])) or "Todos os tipos"
 
-                if filter_colab:
-                    audit_df = audit_df[audit_df["colaborador"].isin(filter_colab)]
-                if filter_action:
-                    audit_df = audit_df[audit_df["action"].isin(filter_action)]
+                        st.markdown(f"""
+                        <div style="background: rgba(255,77,77,0.08); border: 1px solid rgba(255,77,77,0.2);
+                                    border-radius: 8px; padding: 12px; margin-bottom: 8px;">
+                            <div style="color: #FF6B6B; font-weight: 600;">{colab}</div>
+                            <div style="color: rgba(255,255,255,0.5); font-size: 12px;">
+                                Redirecionado para: {dest}<br>
+                                Dias redistribuídos: {dias_txt}<br>
+                                Tipos redistribuídos: {tipos_txt}<br>
+                                Registrado em: {registered}
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
 
+                    st.markdown("")
+                    remove_colab = st.selectbox("Remover ausencia de", list(absence.keys()), key="remove_abs")
+                    if st.button("Remover Ausencia", key="btn_remove_absence", use_container_width=True):
+                        del absence[remove_colab]
+                        save_absence_config(absence)
+                        limpar_redistribuicao(remove_colab)
+                        add_audit_entry(remove_colab, "ausencia_removida")
+                        st.success(f"Ausencia de {remove_colab} removida!")
+                        st.rerun()
+                else:
+                    st.info("Nenhuma ausencia registrada.")
+
+    # -----------------------------------------------------------------------
+    # Tab: Auditoria
+    # -----------------------------------------------------------------------
+    # -----------------------------------------------------------------------
+    # Tab: Tempos de Analise (botoes Abrir SCAE / Feito da fila)
+    # -----------------------------------------------------------------------
+    with tab_tempos:
+        st.markdown(panel_header("Tempos de Análise", "alarm", variante="tab"),
+                    unsafe_allow_html=True)
+        st.caption("Tempo entre o clique em Abrir SCAE e o clique em Feito, por OS. "
+                   "Os registros somem quando o app reinicia (commit ou app dormindo): "
+                   "baixe o Excel no fim do dia e salve na pasta do OneDrive.")
+        df_t = pd.DataFrame(load_tempos())
+        if df_t.empty:
+            st.info("Nenhuma análise registrada ainda.")
+        else:
+            if "duracao_seg" not in df_t.columns:
+                df_t["duracao_seg"] = None
+            df_t["_status"] = [status_registro(r) for r in df_t.to_dict("records")]
+            # Tempo vale so para as Feitas (inclui a 1a analise das que
+            # ficaram aguardando retorno); "Encerrado por outro" nao conta tempo
+            todas_feitas = df_t[(df_t["_status"] == "feito") & df_t["duracao_seg"].notna()].copy()
+            todas_feitas["duracao_seg"] = todas_feitas["duracao_seg"].astype(float)
+            # Tempo suspeito: Feito com menos de 10 s (provavel Abrir SCAE clicado so
+            # no fim da analise). Fica fora das medias para nao distorcer.
+            suspeitas_t = todas_feitas[todas_feitas["duracao_seg"] < TEMPO_SUSPEITO_SEG]
+            feitas_t = todas_feitas[todas_feitas["duracao_seg"] >= TEMPO_SUSPEITO_SEG]
+            c1, c2, c3, c4, c5, c6 = st.columns(6)
+            c1.metric("OS feitas", fmt_int(len(todas_feitas)))
+            c2.metric("Em andamento", fmt_int(int((df_t["_status"] == "andamento").sum())))
+            c3.metric("Aguardando retorno", fmt_int(int((df_t["_status"] == "aguardando").sum())))
+            c4.metric("Encerradas por outro", fmt_int(int((df_t["_status"] == "outro").sum())))
+            c5.metric(f"Tempo suspeito (<{TEMPO_SUSPEITO_SEG}s)", fmt_int(len(suspeitas_t)),
+                      help="Feito com menos de 10 segundos: provavelmente o Abrir SCAE foi clicado "
+                           "só no fim da análise. Não entra nas médias.")
+            c6.metric("Tempo mediano por OS",
+                      fmt_duracao(feitas_t["duracao_seg"].median()) if len(feitas_t) else "-")
+            if len(suspeitas_t):
+                st.caption(f"{len(suspeitas_t)} análise(s) com tempo suspeito (menos de "
+                           f"{TEMPO_SUSPEITO_SEG}s) ficaram fora das médias abaixo.")
+
+            if len(feitas_t):
+                # Mediana: alguem que esqueceu a OS aberta nao distorce o numero
+                def _resumo(col):
+                    g = feitas_t.groupby(col)["duracao_seg"]
+                    r = pd.DataFrame({
+                        "OS": g.size(),
+                        "Tempo mediano": g.median().map(fmt_duracao),
+                        "Tempo médio": g.mean().map(fmt_duracao),
+                        "Mais rápida": g.min().map(fmt_duracao),
+                        "Mais demorada": g.max().map(fmt_duracao),
+                    })
+                    return r.sort_values("OS", ascending=False).reset_index()
+
+                st.markdown('<p class="hub-label">Por tipo de solicitação</p>', unsafe_allow_html=True)
+                st.dataframe(_resumo("tipo").rename(columns={"tipo": "Tipo de Solicitação"}),
+                             use_container_width=True, hide_index=True)
+                st.markdown('<p class="hub-label">Por colaborador</p>', unsafe_allow_html=True)
+                st.dataframe(_resumo("colaborador").rename(columns={"colaborador": "Colaborador"}),
+                             use_container_width=True, hide_index=True)
+
+            st.markdown('<p class="hub-label">Registros</p>', unsafe_allow_html=True)
+            nomes_status = {"andamento": "Em andamento", "aguardando": "Aguardando retorno",
+                            "feito": "Feito", "outro": "Encerrado por outro colaborador"}
+            registros_t = df_t.assign(Status=df_t["_status"].map(nomes_status)).drop(
+                columns=["_status", "status", "aguardando_desde"], errors="ignore").rename(columns={
+                "colaborador": "Colaborador", "solicitacao": "Nº da Solicitação",
+                "ligacao": "Nº Ligação", "tipo": "Tipo de Solicitação", "cidade": "Cidade",
+                "data_tramite": "Data Trâmite", "inicio": "Início", "fim": "Fim",
+                "duracao_seg": "Duração (s)",
+            })
+            registros_t["Duração"] = registros_t["Duração (s)"].map(
+                lambda v: fmt_duracao(v) if pd.notna(v) else "-")
+            registros_t["Tempo suspeito"] = [
+                "Sim" if (stt == "Feito" and pd.notna(v) and float(v) < TEMPO_SUSPEITO_SEG) else ""
+                for stt, v in zip(registros_t["Status"], registros_t["Duração (s)"])
+            ]
+            registros_t = registros_t.sort_values("Início", ascending=False, na_position="last")
+            st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
+
+            buf_t = BytesIO()
+            registros_t.to_excel(buf_t, index=False)
+            st.download_button(
+                "Baixar tempos (Excel)",
+                data=buf_t.getvalue(),
+                file_name=f"tempos_analise_{datetime.now(BR_TZ).strftime('%Y%m%d_%H%M')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                key="btn_baixar_tempos",
+                use_container_width=True,
+            )
+
+    with tab_audit:
+        st.markdown(panel_header("Auditoria", "history", variante="tab"),
+                    unsafe_allow_html=True)
+        st.caption("Registro de todas as ações realizadas no sistema.")
+
+        audit_log = load_audit_log()
+
+        if audit_log:
+            audit_df = pd.DataFrame(audit_log)
+            audit_df = audit_df.sort_values("timestamp", ascending=False)
+
+            # Filtros
+            col_f1, col_f2 = st.columns(2)
+            with col_f1:
+                filter_colab = st.multiselect(
+                    "Filtrar por colaborador",
+                    audit_df["colaborador"].unique().tolist(),
+                    key="filter_audit_colab",
+                )
+            with col_f2:
+                filter_action = st.multiselect(
+                    "Filtrar por acao",
+                    audit_df["action"].unique().tolist(),
+                    key="filter_audit_action",
+                )
+
+            if filter_colab:
+                audit_df = audit_df[audit_df["colaborador"].isin(filter_colab)]
+            if filter_action:
+                audit_df = audit_df[audit_df["action"].isin(filter_action)]
+
+            st.markdown(f"""
+            <div style="margin-bottom: 12px; color: rgba(255,255,255,0.5); font-size: 13px;">
+                Total de registros: <strong style="color:#00C896">{len(audit_df)}</strong>
+            </div>
+            """, unsafe_allow_html=True)
+
+            for _, row in audit_df.iterrows():
+                action_icon = "📥" if row["action"] == "download" else "🔄"
+                action_color = "#00C896" if row["action"] == "download" else "#FF9A2E"
                 st.markdown(f"""
-                <div style="margin-bottom: 12px; color: rgba(255,255,255,0.5); font-size: 13px;">
-                    Total de registros: <strong style="color:#00C896">{len(audit_df)}</strong>
+                <div style="background: rgba(19,29,53,0.6); border-radius: 8px; padding: 10px 16px;
+                            border: 1px solid rgba(255,255,255,0.04); margin-bottom: 6px;
+                            display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <span style="margin-right: 8px;">{action_icon}</span>
+                        <span style="color: #FFFFFF; font-weight: 500;">{row['colaborador']}</span>
+                        <span style="color: {action_color}; font-size: 12px; margin-left: 8px;">{row['action']}</span>
+                    </div>
+                    <span style="color: rgba(255,255,255,0.4); font-size: 12px;">{row['timestamp']}</span>
                 </div>
                 """, unsafe_allow_html=True)
 
-                for _, row in audit_df.iterrows():
-                    action_icon = "📥" if row["action"] == "download" else "🔄"
-                    action_color = "#00C896" if row["action"] == "download" else "#FF9A2E"
-                    st.markdown(f"""
-                    <div style="background: rgba(19,29,53,0.6); border-radius: 8px; padding: 10px 16px;
-                                border: 1px solid rgba(255,255,255,0.04); margin-bottom: 6px;
-                                display: flex; justify-content: space-between; align-items: center;">
-                        <div>
-                            <span style="margin-right: 8px;">{action_icon}</span>
-                            <span style="color: #FFFFFF; font-weight: 500;">{row['colaborador']}</span>
-                            <span style="color: {action_color}; font-size: 12px; margin-left: 8px;">{row['action']}</span>
-                        </div>
-                        <span style="color: rgba(255,255,255,0.4); font-size: 12px;">{row['timestamp']}</span>
-                    </div>
-                    """, unsafe_allow_html=True)
-
-                st.markdown("<div style='height: 10px'></div>", unsafe_allow_html=True)
-                if st.button("Limpar Historico", key="btn_clear_audit"):
-                    save_audit_log([])
-                    st.success("Historico limpo!")
-                    st.rerun()
-            else:
-                st.info("Nenhum registro de auditoria ainda.")
+            st.markdown("<div style='height: 10px'></div>", unsafe_allow_html=True)
+            if st.button("Limpar Historico", key="btn_clear_audit"):
+                save_audit_log([])
+                st.success("Historico limpo!")
+                st.rerun()
+        else:
+            st.info("Nenhum registro de auditoria ainda.")
 
 
 # Fim da pagina: remove a tela de carregamento da primeira carga
