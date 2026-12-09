@@ -11,6 +11,7 @@ import math
 import os
 import re
 import unicodedata
+import gc
 import threading
 import base64
 import time
@@ -1572,6 +1573,16 @@ def estilo_celula_atraso(dias, limite=ATRASO_LIMITE):
     return f"color: {cor}; font-weight: 700; background-color: {cor}1F"
 
 
+# Streamlit novo aceita uma funcao no download_button: o Excel so e gerado
+# quando alguem clica em baixar (antes era gerado a cada clique na tela).
+DOWNLOAD_SOB_DEMANDA = "deferred data generation" in (st.download_button.__doc__ or "")
+
+
+def dados_download(gerar):
+    """gerar: funcao sem argumentos que devolve os bytes do arquivo."""
+    return gerar if DOWNLOAD_SOB_DEMANDA else gerar()
+
+
 def to_excel_download(df):
     """Exporta so as colunas da tela, na mesma ordem e ordenadas por tramite.
 
@@ -2363,6 +2374,17 @@ def carregar_extracao(uploaded_file):
 
     Usada pelo upload da tela inicial e pelo da sidebar.
     """
+    # O upload da sidebar continua com o arquivo depois de carregado e passa por
+    # aqui a cada clique. Reler o Excel toda vez gastava ~2 s de CPU e um pico de
+    # memoria por clique, por pessoa (principal causa de o app cair): o mesmo
+    # arquivo so e lido uma vez.
+    id_arquivo = getattr(uploaded_file, "file_id", None) or (
+        getattr(uploaded_file, "name", ""), getattr(uploaded_file, "size", 0))
+    if (st.session_state.get("relatorio_id") == id_arquivo
+            and st.session_state.df_loaded is not None):
+        if st.session_state.get("relatorio_msg"):
+            st.success(st.session_state["relatorio_msg"])
+        return
     try:
         df_raw = pd.read_excel(uploaded_file)
         # So as abertas seguem para o sistema; as encerradas ficam
@@ -2378,8 +2400,6 @@ def carregar_extracao(uploaded_file):
         # Hora em que ESTE arquivo foi carregado (para detectar OS que voltou). O
         # upload da sidebar passa por aqui a cada clique, entao so atualiza a hora
         # quando o arquivo e outro.
-        id_arquivo = getattr(uploaded_file, "file_id", None) or (
-            getattr(uploaded_file, "name", ""), getattr(uploaded_file, "size", 0))
         if st.session_state.get("relatorio_id") != id_arquivo:
             st.session_state["relatorio_id"] = id_arquivo
             st.session_state["relatorio_carregado_em"] = _agora_txt()
@@ -2390,6 +2410,9 @@ def carregar_extracao(uploaded_file):
             msg += f" · {qtd_sem_ocorrencia} aguardando execução em campo (ocultas)"
         if len(df_enc):
             msg += f" · {len(df_enc)} encerradas"
+        st.session_state["relatorio_msg"] = msg
+        del df_raw
+        gc.collect()  # devolve a memoria da leitura do Excel
         st.success(msg)
         if not tem_col_ocorrencia:
             st.warning("A coluna 'Ocorrência Encerramento' não foi exportada na extração: "
@@ -3246,7 +3269,7 @@ with tab_acomp:
                 feitas_excel = solicitacoes_feitas(selected_colab)
                 if feitas_excel:
                     df_excel = df_dia[~df_dia["Nº da Solicitação"].map(_chave_os).isin(feitas_excel)]
-            excel_data = to_excel_download(df_excel)
+            excel_data = dados_download(lambda d=df_excel: to_excel_download(d))
             label_parts = ["Baixar Excel"]
             if not is_todos:
                 label_parts.append(selected_colab.split("(")[0].strip())
@@ -3681,11 +3704,13 @@ if st.session_state.is_admin:
             registros_t = registros_t.sort_values("Início", ascending=False, na_position="last")
             st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
 
-            buf_t = BytesIO()
-            registros_t.to_excel(buf_t, index=False)
+            def _excel_tempos(d=registros_t):
+                buf_t = BytesIO()
+                d.to_excel(buf_t, index=False)
+                return buf_t.getvalue()
             st.download_button(
                 "Baixar tempos (Excel)",
-                data=buf_t.getvalue(),
+                data=dados_download(_excel_tempos),
                 file_name=f"tempos_analise_{datetime.now(BR_TZ).strftime('%Y%m%d_%H%M')}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 key="btn_baixar_tempos",
@@ -3729,21 +3754,23 @@ if st.session_state.is_admin:
             </div>
             """, unsafe_allow_html=True)
 
-            for _, row in audit_df.iterrows():
+            # Um bloco so com todas as linhas (antes era um elemento por registro,
+            # pesado quando o historico cresce); mesma aparencia
+            linhas_audit = []
+            for row in audit_df.to_dict("records"):
                 action_icon = "📥" if row["action"] == "download" else "🔄"
                 action_color = "#00C896" if row["action"] == "download" else "#FF9A2E"
-                st.markdown(f"""
-                <div style="background: rgba(19,29,53,0.6); border-radius: 8px; padding: 10px 16px;
-                            border: 1px solid rgba(255,255,255,0.04); margin-bottom: 6px;
-                            display: flex; justify-content: space-between; align-items: center;">
-                    <div>
-                        <span style="margin-right: 8px;">{action_icon}</span>
-                        <span style="color: #FFFFFF; font-weight: 500;">{row['colaborador']}</span>
-                        <span style="color: {action_color}; font-size: 12px; margin-left: 8px;">{row['action']}</span>
-                    </div>
-                    <span style="color: rgba(255,255,255,0.4); font-size: 12px;">{row['timestamp']}</span>
-                </div>
-                """, unsafe_allow_html=True)
+                linhas_audit.append(
+                    '<div style="background: rgba(19,29,53,0.6); border-radius: 8px; padding: 10px 16px;'
+                    ' border: 1px solid rgba(255,255,255,0.04); margin-bottom: 6px;'
+                    ' display: flex; justify-content: space-between; align-items: center;"><div>'
+                    f'<span style="margin-right: 8px;">{action_icon}</span>'
+                    f'<span style="color: #FFFFFF; font-weight: 500;">{_esc(str(row["colaborador"]))}</span>'
+                    f'<span style="color: {action_color}; font-size: 12px; margin-left: 8px;">{_esc(str(row["action"]))}</span>'
+                    f'</div><span style="color: rgba(255,255,255,0.4); font-size: 12px;">{_esc(str(row["timestamp"]))}</span>'
+                    '</div>')
+            if linhas_audit:
+                st.markdown("".join(linhas_audit), unsafe_allow_html=True)
 
             st.markdown("<div style='height: 10px'></div>", unsafe_allow_html=True)
             if st.button("Limpar Historico", key="btn_clear_audit"):
