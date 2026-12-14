@@ -3319,7 +3319,9 @@ with tab_acomp:
                     ticktext=dias.tolist(),
                     range=[-0.5, len(dias) - 0.5],
                     color="rgba(22, 32, 63, 0.55)",
-                    tickfont=dict(size=12),
+                    # Cor fixa: nao depende do tema do Streamlit (no tema
+                    # escuro as datas ficavam claras e sumiam no cartao branco)
+                    tickfont=dict(size=12, color="#55618A"),
                     showgrid=False,
                     showline=False,
                     showspikes=True,
