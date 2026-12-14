@@ -54,7 +54,7 @@ HUB_LOADER_CSS = """
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(10, 24, 52, 0.45);
+    background: rgba(238, 244, 253, 0.7);
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
     opacity: 0;
@@ -75,10 +75,10 @@ body:has([data-stale="true"]) .hub-loader {
     gap: 14px;
     padding: 18px 26px;
     border-radius: 18px;
-    background: rgba(15, 32, 68, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4);
-    color: #FFFFFF;
+    background: #FFFFFF;
+    border: 1px solid rgba(22, 32, 63, 0.14);
+    box-shadow: 0 14px 32px rgba(22, 32, 63, 0.133);
+    color: #16203F;
     font-size: 15px;
     font-weight: 600;
 }
@@ -86,36 +86,14 @@ body:has([data-stale="true"]) .hub-loader {
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    border: 3px solid rgba(0, 212, 170, 0.18);
-    border-top-color: #00D4AA;
+    border: 3px solid rgba(53, 185, 166, 0.18);
+    border-top-color: #35B9A6;
     animation: hubLoaderGira 0.8s linear infinite;
 }
 @keyframes hubLoaderGira { to { transform: rotate(360deg); } }
 """
-# Card "ice" (cidade mais atrasada): estava branco solido; agora segue o vidro
-# com gradiente dos outros cards, num tom gelo/azul-claro.
-HUB_LOADER_CSS += """
-.hub-kpi.hub-kpi--ice {
-    background: linear-gradient(135deg, rgba(214, 230, 247, 0.30) 0%,
-                rgba(170, 195, 225, 0.12) 55%, rgba(120, 150, 190, 0.06) 100%) !important;
-    border: 1px solid rgba(214, 230, 247, 0.42) !important;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-}
-.hub-kpi.hub-kpi--ice .hub-kpi__value,
-.hub-kpi.hub-kpi--ice .hub-kpi__city {
-    color: #FFFFFF !important;
-}
-.hub-kpi.hub-kpi--ice .hub-kpi__label {
-    color: rgba(255, 255, 255, 0.72) !important;
-}
-.hub-kpi.hub-kpi--ice .hub-kpi__icon {
-    color: #FFFFFF !important;
-    background: rgba(255, 255, 255, 0.14) !important;
-    border-color: rgba(255, 255, 255, 0.35) !important;
-}
-"""
+# Card "ice" (cidade mais atrasada): no tema claro segue o padrao dos outros
+# cards (branco, borda e icone em azul), definido no hub.css.
 HUB_LOADER_HTML = ('<div class="hub-loader"><div class="hub-loader__card">'
                    '<div class="hub-loader__anel"></div>Carregando...</div></div>')
 # Na carga do relatorio (tela inicial e primeira distribuicao) a mini tela nao
@@ -667,6 +645,13 @@ def _periodo_vg_css():
         [data-testid="stTabs"]:has(.st-key-vg_periodo_box):not(:has([data-testid="stTabs"] .st-key-vg_periodo_box)) {
             position: relative;
         }
+        /* A animacao de entrada da aba (transform) prende o absolute no painel
+           da Pendentes; sem ela o filtro sobe para a linha das sub-abas */
+        [data-testid="stTabPanel"]:has(.st-key-vg_periodo_box):not(:has([data-testid="stTabPanel"] .st-key-vg_periodo_box)) {
+            animation: none !important;
+            transform: none !important;
+            filter: none !important;
+        }
         .st-key-vg_periodo_box {
             position: absolute !important;
             top: 0;
@@ -687,11 +672,11 @@ def _fila_css():
         [class*="st-key-iniciar_"] { display: none !important; }
         /* ---------------- Moldura e grade ---------------- */
         .st-key-hub_fila, .st-key-hub_fila2 {
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(22, 32, 63, 0.12);
             border-radius: 16px;
             overflow: hidden;
             gap: 0 !important;
-            background: rgba(255, 255, 255, 0.02);
+            background: rgba(22, 32, 63, 0.02);
         }
         /* Corpo rolavel: cresce ate ~20 linhas e depois rola (sem sobrar espaco) */
         [data-testid="stLayoutWrapper"]:has(> .st-key-hub_fila_corpo),
@@ -717,22 +702,22 @@ def _fila_css():
             padding: 0 18px;
             min-height: 44px;
             font-size: 15px;
-            color: rgba(255, 255, 255, 0.88);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            color: rgba(22, 32, 63, 0.88);
+            border-bottom: 1px solid rgba(22, 32, 63, 0.06);
         }
         .hub-fila-grid > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* Alinhamento como no Excel: Nº Solicitacao a esquerda, o resto no centro */
         .hub-fila-grid > div:nth-child(n+3) { text-align: center; }
         /* Coluna # (numero da linha) */
         .hub-fila-grid > div:first-child, .hub-fila-num {
-            color: rgba(255, 255, 255, 0.42);
+            color: rgba(22, 32, 63, 0.42);
             font-size: 13px;
             font-weight: 600;
             font-variant-numeric: tabular-nums;
         }
         .hub-fila-centro { text-align: center; }
         .hub-fila-linha { transition: background 0.12s ease; }
-        .hub-fila-linha:hover { background: rgba(255, 255, 255, 0.035); }
+        .hub-fila-linha:hover { background: rgba(22, 32, 63, 0.035); }
         /* O Streamlit puxa cada texto 16px para cima (margem negativa): aqui
            isso fazia a linha da vez subir por cima do cabecalho */
         .st-key-hub_fila [data-testid="stMarkdownContainer"],
@@ -745,23 +730,23 @@ def _fila_css():
             position: sticky;
             top: 0;
             z-index: 3;
-            background: rgba(20, 34, 60, 0.97);
+            background: #F3F7FE;
             backdrop-filter: blur(8px);
             -webkit-backdrop-filter: blur(8px);
         }
         .hub-fila-cab {
             min-height: 44px;
-            background: rgba(255, 255, 255, 0.05);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(22, 32, 63, 0.05);
+            border-bottom: 1px solid rgba(22, 32, 63, 0.12);
             font-size: 12px;
             font-weight: 700;
             letter-spacing: 0.06em;
             text-transform: uppercase;
-            color: rgba(255, 255, 255, 0.55);
+            color: rgba(22, 32, 63, 0.55);
         }
-        .hub-fila-feita { color: rgba(255, 255, 255, 0.34); }
-        .hub-fila-atrasada { color: #FF6B6B; font-weight: 700; }
-        .hub-fila-feita .hub-fila-atrasada { color: rgba(255, 107, 107, 0.4); }
+        .hub-fila-feita { color: rgba(22, 32, 63, 0.34); }
+        .hub-fila-atrasada { color: #E8615F; font-weight: 700; }
+        .hub-fila-feita .hub-fila-atrasada { color: rgba(232, 97, 95, 0.4); }
 
         /* ---------------- Selos de status (linhas encerradas) ---------------- */
         .hub-selo {
@@ -775,14 +760,14 @@ def _fila_css():
             letter-spacing: 0.01em;
             line-height: 1.4;
         }
-        .hub-selo--feito { background: rgba(0, 212, 170, 0.13); color: #2ee6c0; }
-        .hub-selo--outro { background: rgba(255, 107, 107, 0.12); color: #ff8f8f; }
+        .hub-selo--feito { background: rgba(53, 185, 166, 0.13); color: #1E9C8F; }
+        .hub-selo--outro { background: rgba(232, 97, 95, 0.12); color: #D94A48; }
         .hub-selo__sep { opacity: 0.5; font-weight: 500; }
-        .hub-selo--volta { background: rgba(255, 196, 61, 0.14); color: #FFD166; }
+        .hub-selo--volta { background: rgba(243, 146, 50, 0.14); color: #C47414; }
         .hub-retornou {
             display: inline-block;
             margin-right: 8px;
-            color: #FFD166;
+            color: #C47414;
             font-weight: 800;
         }
 
@@ -795,19 +780,19 @@ def _fila_css():
         /* OS da vez (proxima da fila / em analise): bem destacada */
         [class*="st-key-hubrow_vez_"] {
             min-height: 70px;
-            background: linear-gradient(90deg, rgba(0, 212, 170, 0.22), rgba(0, 212, 170, 0.07)) !important;
-            border-left: 5px solid #00D4AA;
-            box-shadow: inset 0 0 0 1px rgba(0, 212, 170, 0.55), 0 0 18px rgba(0, 212, 170, 0.12);
+            background: linear-gradient(90deg, rgba(53, 185, 166, 0.22), rgba(53, 185, 166, 0.07)) !important;
+            border-left: 5px solid #35B9A6;
+            box-shadow: inset 0 0 0 1px rgba(53, 185, 166, 0.55), 0 0 18px rgba(53, 185, 166, 0.12);
             padding-left: 13px !important;
         }
-        [class*="st-key-hubrow_vez_"] .hub-fila-cel { color: #FFFFFF; font-size: 16px; }
-        [class*="st-key-hubrow_vez_"] .hub-fila-num { color: #2ee6c0; font-weight: 800; }
+        [class*="st-key-hubrow_vez_"] .hub-fila-cel { color: #16203F; font-size: 16px; }
+        [class*="st-key-hubrow_vez_"] .hub-fila-num { color: #1E9C8F; font-weight: 800; }
         /* OS aguardando retorno: discreta, sem disputar atencao com a da vez */
         [class*="st-key-hubrow_esp_"] {
-            background: rgba(255, 255, 255, 0.025) !important;
-            border-left: 3px dashed rgba(255, 255, 255, 0.45);
+            background: rgba(22, 32, 63, 0.025) !important;
+            border-left: 3px dashed rgba(22, 32, 63, 0.45);
         }
-        [class*="st-key-hubrow_esp_"] .hub-fila-cel { color: rgba(255, 255, 255, 0.72); font-weight: 600; }
+        [class*="st-key-hubrow_esp_"] .hub-fila-cel { color: rgba(22, 32, 63, 0.72); font-weight: 600; }
         /* Rotulo da situacao, embaixo do tipo */
         .hub-fila-tipo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .hub-sub {
@@ -822,11 +807,11 @@ def _fila_css():
             letter-spacing: 0.05em;
             text-transform: uppercase;
         }
-        .hub-sub--vez { background: rgba(0, 212, 170, 0.18); color: #2ee6c0; }
-        .hub-sub--run { background: #00D4AA; color: #0F2044; }
-        .hub-sub--esp { background: rgba(255, 255, 255, 0.10); color: rgba(255, 255, 255, 0.8); }
+        .hub-sub--vez { background: rgba(53, 185, 166, 0.18); color: #1E9C8F; }
+        .hub-sub--run { background: #35B9A6; color: #16203F; }
+        .hub-sub--esp { background: rgba(22, 32, 63, 0.10); color: rgba(22, 32, 63, 0.8); }
         .hub-sub__ponto {
-            width: 7px; height: 7px; border-radius: 50%; background: #0F2044;
+            width: 7px; height: 7px; border-radius: 50%; background: #16203F;
             animation: hubRespira 1.4s ease-in-out infinite;
         }
         [class*="st-key-hubrow_"] > [data-testid="stElementContainer"],
@@ -839,7 +824,7 @@ def _fila_css():
         .hub-fila-cel {
             font-size: 15px;
             font-weight: 700;
-            color: #FFFFFF;
+            color: #16203F;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -858,15 +843,15 @@ def _fila_css():
         [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a {
             min-height: 40px !important;
             border-radius: 999px !important;
-            background: rgba(0, 212, 170, 0.12) !important;
-            border: 1px solid rgba(0, 212, 170, 0.55) !important;
-            color: #2ee6c0 !important;
+            background: rgba(53, 185, 166, 0.12) !important;
+            border: 1px solid rgba(53, 185, 166, 0.55) !important;
+            color: #1E9C8F !important;
             box-shadow: none !important;
             transition: background 0.15s ease, border-color 0.15s ease !important;
         }
         [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a:hover {
-            background: rgba(0, 212, 170, 0.24) !important;
-            border-color: #00D4AA !important;
+            background: rgba(53, 185, 166, 0.24) !important;
+            border-color: #35B9A6 !important;
         }
         [class*="st-key-hubrow_"] [data-testid="stLinkButton"] a p {
             color: inherit !important;
@@ -885,8 +870,8 @@ def _fila_css():
             align-items: center;
             padding: 4px;
             border-radius: 14px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.10);
+            background: rgba(22, 32, 63, 0.04);
+            border: 1px solid rgba(22, 32, 63, 0.10);
         }
         [class*="st-key-acoes_"] > [data-testid="stElementContainer"] {
             width: auto !important;
@@ -921,19 +906,19 @@ def _fila_css():
         }
         /* Feito: acao principal, verde-agua cheio */
         [class*="st-key-feito_"] button:not(:disabled) {
-            background: #00D4AA !important;
-            color: #0F2044 !important;
+            background: #35B9A6 !important;
+            color: #16203F !important;
         }
-        [class*="st-key-feito_"] button:not(:disabled):hover { background: #2ee6c0 !important; }
+        [class*="st-key-feito_"] button:not(:disabled):hover { background: #1E9C8F !important; }
         /* Aguardando retorno: icone branco; ativo (OS aguardando) = branco cheio */
-        [class*="st-key-aguardar_"] button:not(:disabled) { color: #FFFFFF !important; }
-        [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(255, 255, 255, 0.14) !important; }
+        [class*="st-key-aguardar_"] button:not(:disabled) { color: #26317F !important; }
+        [class*="st-key-aguardar_"] button:not(:disabled):hover { background: rgba(22, 32, 63, 0.14) !important; }
         /* OS aguardando: o botao continua transparente; o icone "respira"
            devagar e um ponto branco pulsando aparece antes do Nº Solicitacao */
         [class*="st-key-aguardando_"] button,
         [class*="st-key-aguardando_"] button:disabled {
             background: transparent !important;
-            color: #FFFFFF !important;
+            color: #16203F !important;
             opacity: 1 !important;
             cursor: default !important;
         }
@@ -949,24 +934,24 @@ def _fila_css():
             height: 8px;
             margin-right: 9px;
             border-radius: 50%;
-            background: #FFFFFF;
+            background: #26317F;
             vertical-align: middle;
             animation: hubPonto 2.2s ease-out infinite;
         }
         @keyframes hubPonto {
-            0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); }
-            70% { box-shadow: 0 0 0 7px rgba(255, 255, 255, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+            0% { box-shadow: 0 0 0 0 rgba(22, 32, 63, 0.55); }
+            70% { box-shadow: 0 0 0 7px rgba(22, 32, 63, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(22, 32, 63, 0); }
         }
         /* Encerrado por outro colaborador: icone vermelho */
-        [class*="st-key-outro_"] button:not(:disabled) { color: #FF6B6B !important; }
-        [class*="st-key-outro_"] button:not(:disabled):hover { background: rgba(255, 107, 107, 0.16) !important; }
+        [class*="st-key-outro_"] button:not(:disabled) { color: #E8615F !important; }
+        [class*="st-key-outro_"] button:not(:disabled):hover { background: rgba(232, 97, 95, 0.16) !important; }
         /* Bloqueados (antes do Abrir SCAE): so o icone bem apagado */
         [class*="st-key-feito_"] button:disabled,
         [class*="st-key-aguardar_"] button:disabled,
         [class*="st-key-outro_"] button:disabled {
             background: transparent !important;
-            color: rgba(255, 255, 255, 0.22) !important;
+            color: rgba(22, 32, 63, 0.22) !important;
             cursor: not-allowed !important;
         }
         </style>
@@ -1156,7 +1141,7 @@ def fila_de_analise(df_fila, colab):
                 )
                 if not lista:
                     st.markdown('<div class="hub-fila-grid hub-fila-linha"><div></div>'
-                                '<div style="grid-column: 2 / -1; text-align: left; color: rgba(255,255,255,0.5);">'
+                                '<div style="grid-column: 2 / -1; text-align: left; color: rgba(22, 32, 63, 0.5);">'
                                 'Nenhuma OS aqui.</div></div>', unsafe_allow_html=True)
                 bloco = []  # linhas sem botoes juntadas num so HTML (mais leve)
                 for l in lista:
@@ -1477,7 +1462,7 @@ def colunas_visiveis(df):
 # o dia de hoje nao conta). Para mudar a faixa, edite o limite abaixo.
 # ---------------------------------------------------------------------------
 ATRASO_LIMITE = 5   # ate 5 dias em aberto: verde; acima de 5: vermelho
-COR_ATRASO = {"verde": "#00D4AA", "vermelho": "#FF6B6B", "laranja": "#FFA94D"}
+COR_ATRASO = {"verde": "#35B9A6", "vermelho": "#E8615F", "laranja": "#F39232"}
 # Devolucao de Valores - Ligacao (fila do Clever) tem prazo proprio de 10 dias:
 # fica fora do TMAX do card e do vermelho do grafico; o dia que so tem
 # Devolucao atrasada aparece em laranja, e a barra dela mostra o TMAX proprio.
@@ -1519,7 +1504,7 @@ def legenda_atraso(com_devolucao=False):
                  'só devolução de valores</span>')
     return (
         '<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;'
-        'font-size:11px;letter-spacing:0.02em;color:rgba(255,255,255,0.45);margin:0 4px 2px 0">'
+        'font-size:11px;letter-spacing:0.02em;color:rgba(22, 32, 63, 0.45);margin:0 4px 2px 0">'
         + extra
         + f'<span>acima de {ATRASO_LIMITE} dias</span>'
         '<span style="width:44px;height:3px;border-radius:3px;'
@@ -1701,10 +1686,10 @@ def estilo_grafico(fig, **layout):
     fig.update_layout(
         plot_bgcolor="rgba(0,0,0,0)",
         paper_bgcolor="rgba(0,0,0,0)",
-        font=dict(family=PLOT_FONT, color="rgba(255,255,255,0.68)", size=12),
+        font=dict(family=PLOT_FONT, color="#55618A", size=12),
         hoverlabel=dict(
-            bgcolor="#0F2044",
-            bordercolor="rgba(0,212,170,0.6)",
+            bgcolor="#26317F",
+            bordercolor="#26317F",
             font=dict(family=PLOT_FONT, color="#FFFFFF", size=12),
         ),
         **layout,
@@ -1733,7 +1718,7 @@ LOGO_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo-hub-o
 ICONE_FAT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo-sidebar.png")
 GEOJSON_RS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "rs_municipios.json")
 
-# Paleta do mapa (validada contra a superficie #0F2044)
+# Paleta do mapa (validada contra a superficie #16203F)
 # Marinho -> azul vivo. O topo para em #2367c4 de proposito: acima disso o
 # texto branco dos nomes das cidades deixa de ser legivel sobre o preenchimento.
 MAPA_RAMPA = ["#15406e", "#18477c", "#1a4d8a", "#1c5cab", "#2060b8", "#2367c4"]
@@ -1741,9 +1726,9 @@ MAPA_SLOTS = ["#3987e5", "#d95926", "#199e70", "#c98500",
               "#d55181", "#008300", "#9085e9", "#e66767",
               "#1f9aa6", "#6f6fd0", "#a8742a", "#c75bbf"]
 MAPA_OUTROS = "#7d8696"
-MAPA_VAZIO = "rgba(255,255,255,0.05)"
-MAPA_MUDO = "rgba(255,255,255,0.09)"
-MAPA_BORDA = "rgba(255,255,255,0.18)"
+MAPA_VAZIO = "rgba(22, 32, 63, 0.05)"
+MAPA_MUDO = "rgba(22, 32, 63, 0.09)"
+MAPA_BORDA = "rgba(22, 32, 63, 0.18)"
 
 
 def norm_cidade(nome: str) -> str:
@@ -2103,8 +2088,8 @@ def build_mapa(df_src, foco, modo):
             height=720,
             showlegend=False,
             font=dict(color="#c3c2b7", size=12),
-            hoverlabel=dict(bgcolor="#0F2044", bordercolor="rgba(0,212,170,0.6)",
-                            font=dict(color="#FFFFFF", size=12)),
+            hoverlabel=dict(bgcolor="#16203F", bordercolor="rgba(53, 185, 166, 0.6)",
+                            font=dict(color="#16203F", size=12)),
         )
         return fig
 
@@ -2112,7 +2097,7 @@ def build_mapa(df_src, foco, modo):
     base = municipios(
         todos_cods, z=[0] * len(todos_cods),
         colorscale=[[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], showscale=False,
-        marker=dict(line=dict(color="rgba(255,255,255,0.12)", width=0.4)),
+        marker=dict(line=dict(color="rgba(22, 32, 63, 0.12)", width=0.4)),
         hoverinfo="skip",
     )
 
@@ -2126,15 +2111,15 @@ def build_mapa(df_src, foco, modo):
         if outros:
             fig.add_trace(municipios(
                 outros, z=[0] * len(outros),
-                colorscale=[[0, "rgba(255,255,255,0.05)"], [1, "rgba(255,255,255,0.05)"]],
+                colorscale=[[0, "rgba(22, 32, 63, 0.05)"], [1, "rgba(22, 32, 63, 0.05)"]],
                 showscale=False, hoverinfo="skip",
-                marker=dict(line=dict(color="rgba(255,255,255,0.10)", width=0.3)),
+                marker=dict(line=dict(color="rgba(22, 32, 63, 0.10)", width=0.3)),
             ))
         cd = [[cod_to_nome[c], cod_os.get(c, 0)] for c in meus]
         fig.add_trace(municipios(
             meus, z=[cod_os.get(c, 0) for c in meus],
             customdata=cd, colorscale=escala, showscale=True,
-            marker=dict(opacity=0.72, line=dict(color="#ffffff", width=0.8)),
+            marker=dict(opacity=0.72, line=dict(color="#16203F", width=0.8)),
             colorbar=dict(
                 title=dict(text="OS", font=dict(color="#c3c2b7", size=11)),
                 tickfont=dict(color="#c3c2b7", size=11),
@@ -2152,7 +2137,7 @@ def build_mapa(df_src, foco, modo):
                 lat=[centros[c][1] for c in com_centro],
                 text=[cod_to_nome[c] for c in com_centro],
                 mode="text",
-                textfont=dict(color="#ffffff", size=10),
+                textfont=dict(color="#16203F", size=10),
                 textposition="middle center",
                 hoverinfo="skip", showlegend=False,
             ))
@@ -2184,7 +2169,7 @@ def build_mapa(df_src, foco, modo):
         fig.add_trace(municipios(
             lst, z=[1] * len(lst), customdata=cd,
             colorscale=[[0, cor], [1, cor]], showscale=False,
-            marker=dict(opacity=0.6, line=dict(color="rgba(255,255,255,0.35)", width=0.5)),
+            marker=dict(opacity=0.6, line=dict(color="rgba(22, 32, 63, 0.35)", width=0.5)),
             hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]}<br>%{customdata[2]} OS<extra></extra>",
         ))
     return finaliza(fig), None
@@ -2225,12 +2210,87 @@ def load_logo_centralizada_no_c(path: str, altura_ae: float = 0.25):
     except Exception:
         return None
 
+# Zona de ligacao -> regional (mesma tabela oficial do Portal Servicos,
+# 17/11/2026). Zona fora da tabela = "NAO CLASSIFICADA".
+ZONA_REGIONAL = {
+    1: "CENTRAL", 2: "CENTRAL", 4: "OESTE", 5: "OESTE", 6: "NORTE", 7: "LESTE",
+    8: "NORTE", 9: "SUL", 10: "NORTE", 11: "SUL", 12: "SUL", 13: "CENTRAL",
+    14: "SUL", 15: "CENTRAL", 17: "NORTE", 18: "NORTE", 19: "SUL", 20: "CENTRAL",
+    21: "NORTE", 22: "OESTE", 23: "NORTE", 24: "SUL", 25: "OESTE", 26: "OESTE",
+    27: "SUL", 28: "CENTRAL", 29: "OESTE", 30: "CENTRAL", 31: "LESTE", 32: "NORTE",
+    33: "OESTE", 34: "SUL", 35: "NORTE", 36: "OESTE", 37: "NORTE", 38: "SUL",
+    39: "OESTE", 40: "CENTRAL", 41: "CENTRAL", 42: "OESTE", 43: "NORTE", 44: "SUL",
+    45: "LESTE", 46: "LESTE", 47: "SUL", 48: "CENTRAL", 49: "NORTE", 50: "NORTE",
+    51: "CENTRAL", 52: "OESTE", 53: "CENTRAL", 54: "SUL", 55: "OESTE", 56: "SUL",
+    57: "LESTE", 58: "NORTE", 59: "CENTRAL", 60: "CENTRAL", 61: "NORTE", 62: "OESTE",
+    63: "OESTE", 64: "SUL", 65: "CENTRAL", 66: "SUL", 67: "NORTE", 68: "SUL",
+    69: "SUL", 70: "OESTE", 71: "CENTRAL", 72: "SUL", 73: "CENTRAL", 74: "NORTE",
+    75: "NORTE", 76: "NORTE", 77: "NORTE", 78: "NORTE", 79: "CENTRAL", 80: "NORTE",
+    81: "SUL", 82: "LESTE", 83: "SUL", 84: "NORTE", 85: "SUL", 86: "NORTE",
+    87: "CENTRAL", 88: "CENTRAL", 89: "NORTE", 90: "NORTE", 91: "NORTE", 92: "SUL",
+    93: "NORTE", 94: "OESTE", 95: "NORTE", 96: "LESTE", 97: "LESTE", 98: "NORTE",
+    99: "OESTE", 100: "SUL", 101: "OESTE", 102: "OESTE", 103: "NORTE", 104: "NORTE",
+    105: "CENTRAL", 106: "SUL", 107: "CENTRAL", 108: "CENTRAL", 109: "NORTE", 110: "OESTE",
+    111: "NORTE", 113: "NORTE", 114: "SUL", 115: "OESTE", 116: "CENTRAL", 117: "NORTE",
+    118: "SUL", 119: "CENTRAL", 120: "NORTE", 121: "NORTE", 122: "OESTE", 123: "NORTE",
+    124: "NORTE", 125: "NORTE", 127: "CENTRAL", 128: "NORTE", 129: "SUL", 130: "OESTE",
+    131: "SUL", 132: "LESTE", 133: "NORTE", 135: "NORTE", 136: "NORTE", 137: "SUL",
+    138: "CENTRAL", 139: "NORTE", 140: "NORTE", 141: "NORTE", 143: "LESTE", 144: "NORTE",
+    145: "LESTE", 146: "CENTRAL", 147: "NORTE", 148: "CENTRAL", 149: "CENTRAL", 150: "NORTE",
+    151: "NORTE", 152: "SUL", 153: "SUL", 154: "CENTRAL", 155: "LESTE", 156: "SUL",
+    157: "SUL", 158: "NORTE", 159: "OESTE", 160: "OESTE", 161: "CENTRAL", 162: "OESTE",
+    163: "OESTE", 164: "CENTRAL", 165: "SUL", 166: "CENTRAL", 167: "SUL", 168: "NORTE",
+    169: "SUL", 170: "NORTE", 171: "NORTE", 173: "OESTE", 174: "CENTRAL", 175: "NORTE",
+    176: "NORTE", 177: "CENTRAL", 178: "CENTRAL", 179: "CENTRAL", 180: "CENTRAL", 181: "SUL",
+    182: "OESTE", 184: "SUL", 185: "OESTE", 186: "OESTE", 187: "LESTE", 188: "OESTE",
+    189: "OESTE", 190: "OESTE", 191: "OESTE", 192: "OESTE", 193: "NORTE", 195: "SUL",
+    196: "SUL", 197: "NORTE", 198: "SUL", 199: "OESTE", 200: "NORTE", 201: "OESTE",
+    202: "OESTE", 204: "CENTRAL", 205: "SUL", 206: "CENTRAL", 207: "NORTE", 208: "OESTE",
+    209: "SUL", 210: "LESTE", 211: "NORTE", 212: "NORTE", 213: "CENTRAL", 214: "NORTE",
+    215: "NORTE", 216: "NORTE", 217: "CENTRAL", 218: "CENTRAL", 219: "NORTE", 220: "CENTRAL",
+    221: "SUL", 222: "SUL", 223: "SUL", 224: "OESTE", 225: "LESTE", 226: "LESTE",
+    227: "LESTE", 228: "SUL", 229: "OESTE", 230: "OESTE", 231: "OESTE", 232: "CENTRAL",
+    233: "OESTE", 235: "NORTE", 236: "CENTRAL", 237: "NORTE", 238: "NORTE", 239: "LESTE",
+    240: "NORTE", 241: "CENTRAL", 242: "OESTE", 245: "LESTE", 248: "CENTRAL", 249: "SUL",
+    250: "CENTRAL", 251: "NORTE", 256: "OESTE", 257: "OESTE", 258: "SUL", 261: "CENTRAL",
+    262: "NORTE", 263: "LESTE", 269: "CENTRAL", 270: "NORTE", 272: "LESTE", 275: "SUL",
+    276: "SUL", 277: "SUL", 279: "OESTE", 280: "NORTE", 281: "SUL", 283: "SUL",
+    284: "CENTRAL", 285: "SUL", 286: "CENTRAL", 289: "NORTE", 292: "SUL", 293: "OESTE",
+    294: "LESTE", 295: "NORTE", 296: "OESTE", 297: "NORTE", 298: "LESTE", 299: "NORTE",
+    311: "SUL", 403: "SUL", 404: "SUL", 405: "NORTE", 406: "CENTRAL", 408: "NORTE",
+    409: "OESTE", 410: "CENTRAL", 411: "OESTE", 412: "NORTE", 413: "NORTE", 414: "LESTE",
+    415: "LESTE", 416: "SUL", 418: "NORTE", 419: "NORTE", 420: "NORTE", 421: "NORTE",
+    422: "CENTRAL", 423: "SUL", 425: "CENTRAL", 426: "OESTE", 429: "NORTE", 430: "LESTE",
+    432: "CENTRAL", 433: "OESTE", 435: "NORTE", 438: "OESTE", 439: "SUL", 441: "OESTE",
+    442: "OESTE", 443: "OESTE", 444: "SUL", 445: "NORTE", 446: "SUL", 447: "NORTE",
+    449: "NORTE", 451: "NORTE", 452: "OESTE", 455: "NORTE", 458: "NORTE", 460: "NORTE",
+    461: "OESTE", 463: "SUL", 465: "SUL", 466: "SUL", 467: "CENTRAL", 468: "CENTRAL",
+    490: "CENTRAL", 491: "NORTE", 497: "CENTRAL", 498: "CENTRAL", 499: "NORTE",
+}
+REGIONAL_SEM = "NÃO CLASSIFICADA"
+
+
 def cidades_das_os(df):
     """Cidade de cada OS, pela 'Zona Ligacao' (ZONA_CIDADE). Sem zona/cidade = vazio."""
     if "Zona Ligacao" not in df.columns:
         return pd.Series("", index=df.index)
     zonas = pd.to_numeric(df["Zona Ligacao"], errors="coerce")
     return zonas.map(lambda z: ZONA_CIDADE.get(int(z), "") if pd.notna(z) else "")
+
+
+def regionais_das_os(df):
+    """Regional de cada OS, pela 'Zona Ligacao' (ZONA_REGIONAL)."""
+    if "Zona Ligacao" not in df.columns:
+        return pd.Series(REGIONAL_SEM, index=df.index)
+    zonas = pd.to_numeric(df["Zona Ligacao"], errors="coerce")
+    return zonas.map(lambda z: ZONA_REGIONAL.get(int(z), REGIONAL_SEM) if pd.notna(z) else REGIONAL_SEM)
+
+
+def mascara_regionais(df, regionais):
+    """True nas OS das regionais escolhidas (lista vazia = todas)."""
+    if not regionais:
+        return pd.Series(True, index=df.index)
+    return regionais_das_os(df).isin(regionais)
 
 
 def mascara_cidades(df, cidades):
@@ -2285,6 +2345,7 @@ def limpar_filtros():
     st.session_state["colab_select"] = "Todos"
     st.session_state["tipo_multiselect"] = []
     st.session_state["cidade_multiselect"] = []
+    st.session_state["regional_multiselect"] = []
     st.session_state["mapa_resp_foco"] = None  # nome clicado no Mapa de Cobertura
     limpar_dia_clicado()
     for chave in [k for k in st.session_state.keys() if str(k).startswith("chart_tramite_")]:
@@ -2318,7 +2379,7 @@ def mostrar_tela_carregando():
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(10, 24, 52, 0.82);
+            background: rgba(238, 244, 253, 0.85);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
             /* seguranca: se algo der erro, a tela some sozinha e mostra o erro */
@@ -2328,27 +2389,27 @@ def mostrar_tela_carregando():
             text-align: center;
             padding: 36px 48px;
             border-radius: 24px;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+            background: #FFFFFF;
+            border: 1px solid rgba(22, 32, 63, 0.14);
+            box-shadow: 0 18px 40px rgba(22, 32, 63, 0.117);
         }
         .hub-carregando__anel {
             width: 54px;
             height: 54px;
             margin: 0 auto 20px auto;
             border-radius: 50%;
-            border: 4px solid rgba(0, 212, 170, 0.18);
-            border-top-color: #00D4AA;
+            border: 4px solid rgba(53, 185, 166, 0.18);
+            border-top-color: #35B9A6;
             animation: hubCarregandoGira 0.9s linear infinite;
         }
         .hub-carregando__titulo {
-            color: #FFFFFF;
+            color: #16203F;
             font-size: 20px;
             font-weight: 700;
             margin: 0 0 6px 0;
         }
         .hub-carregando__texto {
-            color: rgba(255, 255, 255, 0.65);
+            color: rgba(22, 32, 63, 0.65);
             font-size: 14px;
             margin: 0;
         }
@@ -2427,161 +2488,137 @@ def carregar_extracao(uploaded_file):
 
 
 # ---------------------------------------------------------------------------
-# Sidebar
+# Cabecalho com filtros (faixa azul no topo, padrao do Portal Servicos)
 # ---------------------------------------------------------------------------
-# Sem arquivo carregado a sidebar nao aparece: o upload fica na tela inicial.
+# A sidebar saiu: marca, admin, filtros e upload ficam todos nesta faixa.
+# Sem arquivo carregado ela nao aparece: o upload fica na tela inicial.
 selected_colab = "Todos"
 selected_tipos = []
 selected_cidades = []
+selected_regionais = []  # so o admin ve (e usa) o filtro de regional
 if st.session_state.df_loaded is not None:
-    with st.sidebar:
-        logo = load_logo_centralizada_no_c(ICONE_FAT)
-        if logo is not None:
-            st.markdown(
-                """
-                <style>
-                /* sobe o conteúdo da sidebar */
-                [data-testid="stSidebarHeader"] {
-                    height: 0.2rem;
-                    min-height: 0;
-                    padding: 0;
-                }
-                [data-testid="stSidebarUserContent"] {
-                    padding-top: 0 !important;
-                }
+    df_for_types = st.session_state.get("df_loaded")
+    _carregado_cab = relatorio_carregado_em()
+    _quando_cab = _carregado_cab or datetime.now(BR_TZ)
+    _carimbo_cab = (("Dados de " if _carregado_cab else "Atualizado em ")
+                    + f"{_quando_cab.strftime('%d/%m/%Y')} às {_quando_cab.strftime('%H:%M')}")
 
-                /* centraliza e controla o tamanho da logo */
-                [data-testid="stSidebar"] [data-testid="stImage"] {
-                    display: flex;
-                    justify-content: center;
-                }
-                [data-testid="stSidebar"] [data-testid="stImage"] img {
-                    width: 230px !important;   /* ajuste o tamanho aqui */
-                    max-width: 100%;
-                    height: auto;
-                }
-                </style>
-                """,
+    with st.container(key="hub-topo"):
+        # Linha 1: marca a esquerda; na ponta direita o carimbo do relatorio
+        _t_marca, _t_info = st.columns([5, 4], vertical_alignment="center")
+        with _t_marca:
+            st.markdown(
+                '<div class="hub-topo__marca">'
+                f'<span class="hub-topo__icone">{svg_icon("layers", 22)}</span>'
+                '<div>'
+                '<div class="hub-topo__titulo">Hub <span>Operacional</span></div>'
+                '<div class="hub-topo__sub">Distribuição de OS · Faturamento</div>'
+                '</div>'
+                '</div>',
                 unsafe_allow_html=True,
             )
-            st.image(logo)
-        else:
-            # Fallback caso o arquivo nao seja encontrado
-            st.markdown("""
-            <div style="text-align: center; padding: 20px 0 10px 0;">
-                <div style="font-size: 28px; font-weight: 800; color: #00C896;">
-                    FATURAMENTO
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
-
-        st.markdown("---")
-
-        # Login ADM
-        if not st.session_state.is_admin:
-            # Abre a janela de senha no meio da tela (ver "Janela de senha do admin")
-            if st.button("Entrar como Admin", key="btn_login", use_container_width=True):
-                st.session_state["_pedir_senha"] = True
-                st.rerun()
-        else:
+        with _t_info:
+            _admin_pilula = ('<span class="hub-topo__carimbo hub-topo__carimbo--admin">'
+                             '<span class="hub-topo__ponto"></span>Admin conectado</span>'
+                             if st.session_state.is_admin else "")
             st.markdown(
-                '<div class="hub-status"><span class="hub-status__dot"></span>Admin Conectado</div>',
+                f'<div class="hub-topo__direita">{_admin_pilula}'
+                f'<span class="hub-topo__carimbo"><span class="hub-topo__ponto"></span>{_carimbo_cab}</span>'
+                '</div>',
                 unsafe_allow_html=True,
             )
-            if st.button("Sair", key="btn_logout", use_container_width=True):
-                st.session_state.is_admin = False
-                st.rerun()
+        # Linha 2: painel de filtros, com o rotulo em cima de cada campo
+        with st.container(key="hub-filtros"):
+            # Colaborador | Tipo | Cidade | [Regional, so admin] | Limpar | Upload (so o icone) | Admin
+            if st.session_state.is_admin:
+                _f_colab, _f_tipo, _f_cidade, _f_regional, _f_limpar, _f_upload, _f_admin = st.columns(
+                    [1.15, 1.45, 1.25, 1.1, 0.62, 0.32, 0.95], vertical_alignment="bottom")
+            else:
+                _f_regional = None
+                _f_colab, _f_tipo, _f_cidade, _f_limpar, _f_upload, _f_admin = st.columns(
+                    [1.3, 1.7, 1.5, 0.62, 0.32, 0.95], vertical_alignment="bottom")
 
-        st.markdown("---")
-
-                # Dados carregados (usado para decidir o que aparece na sidebar)
-        df_for_types = st.session_state.get("df_loaded")
-
-        # Seletor de colaborador (so aparece depois do upload)
-        if df_for_types is not None and COLABORADORES_ZONAS:
-            colab_names = ["Todos"] + sorted(COLABORADORES_ZONAS.keys())
-            # Clique no grafico "OS por Colaborador" (painel ADM) escolhe o nome aqui.
-            # Precisa ser aplicado ANTES de instanciar o selectbox: o Streamlit nao
-            # deixa alterar a chave de um widget ja criado no mesmo run.
-            pendente = st.session_state.pop("_colab_click_pending", None)
-            if pendente in colab_names:
-                st.session_state["colab_select"] = pendente
-            st.markdown('<p class="hub-label">Colaborador</p>', unsafe_allow_html=True)
-            selected_colab = st.selectbox("Selecione seu nome", colab_names, key="colab_select", label_visibility="collapsed")
-        else:
-            selected_colab = "Todos"
+            # Seletor de colaborador
+            with _f_colab:
+                if COLABORADORES_ZONAS:
+                    colab_names = ["Todos"] + sorted(COLABORADORES_ZONAS.keys())
+                    # Clique no grafico "OS por Colaborador" (painel ADM) escolhe o nome aqui.
+                    # Precisa ser aplicado ANTES de instanciar o selectbox: o Streamlit nao
+                    # deixa alterar a chave de um widget ja criado no mesmo run.
+                    pendente = st.session_state.pop("_colab_click_pending", None)
+                    if pendente in colab_names:
+                        st.session_state["colab_select"] = pendente
+                    st.markdown('<p class="hub-label">Colaborador</p>', unsafe_allow_html=True)
+                    selected_colab = st.selectbox("Selecione seu nome", colab_names, key="colab_select",
+                                                  label_visibility="collapsed")
 
             # Filtro por tipo de servico (multiplos; lista vazia = todos)
-        if df_for_types is not None and "Tipo de Solicitação" in df_for_types.columns:
-            base_tipos = df_for_types
-            if selected_colab == "Todos":  # Devolucao de Valores so aparece para o Clever
-                base_tipos = sem_codigos_so_do_dono(df_for_types)
-            tipos_disponiveis = sorted(base_tipos["Tipo de Solicitação"].dropna().unique().tolist())
-            # Tira da selecao o que nao existe mais na lista (ex.: a antiga opcao
-            # BACKLOG). Ajuste feito ANTES de instanciar o multiselect.
-            escolha_atual = st.session_state.get("tipo_multiselect", [])
-            validos = [t for t in escolha_atual if t in tipos_disponiveis]
-            if validos != escolha_atual:
-                st.session_state["tipo_multiselect"] = validos
-            st.markdown('<p class="hub-label">Tipo de Serviço</p>', unsafe_allow_html=True)
-            selected_tipos = st.multiselect(
-                "Tipo de Serviço", tipos_disponiveis, key="tipo_multiselect",
-                placeholder="Todos", label_visibility="collapsed",
-            )
-        else:
-            selected_tipos = []
+            with _f_tipo:
+                if "Tipo de Solicitação" in df_for_types.columns:
+                    base_tipos = df_for_types
+                    if selected_colab == "Todos":  # Devolucao de Valores so aparece para o Clever
+                        base_tipos = sem_codigos_so_do_dono(df_for_types)
+                    tipos_disponiveis = sorted(base_tipos["Tipo de Solicitação"].dropna().unique().tolist())
+                    # Tira da selecao o que nao existe mais na lista (ex.: a antiga opcao
+                    # BACKLOG). Ajuste feito ANTES de instanciar o multiselect.
+                    escolha_atual = st.session_state.get("tipo_multiselect", [])
+                    validos = [t for t in escolha_atual if t in tipos_disponiveis]
+                    if validos != escolha_atual:
+                        st.session_state["tipo_multiselect"] = validos
+                    st.markdown('<p class="hub-label">Tipo de Serviço</p>', unsafe_allow_html=True)
+                    selected_tipos = st.multiselect(
+                        "Tipo de Serviço", tipos_disponiveis, key="tipo_multiselect",
+                        placeholder="Todos", label_visibility="collapsed",
+                    )
 
-        # Filtro por cidade (multiplas; lista vazia = todas). A cidade vem da Zona Ligacao.
-        if df_for_types is not None and "Zona Ligacao" in df_for_types.columns:
-            cidades_disponiveis = sorted(c for c in cidades_das_os(df_for_types).unique() if c)
-            st.markdown('<p class="hub-label">Cidade</p>', unsafe_allow_html=True)
-            selected_cidades = st.multiselect(
-                "Cidade", cidades_disponiveis, key="cidade_multiselect",
-                placeholder="Todas", label_visibility="collapsed",
-            )
+            # Filtro por cidade (multiplas; lista vazia = todas). A cidade vem da Zona Ligacao.
+            with _f_cidade:
+                if "Zona Ligacao" in df_for_types.columns:
+                    cidades_disponiveis = sorted(c for c in cidades_das_os(df_for_types).unique() if c)
+                    st.markdown('<p class="hub-label">Cidade</p>', unsafe_allow_html=True)
+                    selected_cidades = st.multiselect(
+                        "Cidade", cidades_disponiveis, key="cidade_multiselect",
+                        placeholder="Todas", label_visibility="collapsed",
+                    )
 
-        if df_for_types is not None:
-            # Botao vermelho para zerar todos os filtros de uma vez
-            st.markdown(
-                """
-                <style>
-                /* Mesmo visual dos outros botoes da sidebar (ex.: Entrar como
-                   Admin); so ao passar o mouse fica vermelho. Seletor bem
-                   especifico para vencer o hover do hub.css. */
-                section[data-testid="stSidebar"] div.st-key-btn_limpar_filtros [data-testid="stButton"] button[kind]:hover,
-                section[data-testid="stSidebar"] div.st-key-btn_limpar_filtros [data-testid="stButton"] button[data-testid]:hover {
-                    background: rgba(255, 107, 107, 0.22) !important;
-                    background-image: none !important;
-                    border-color: #FF6B6B !important;
-                    color: #FF8A8A !important;
-                    box-shadow: 0 0 0 1px rgba(255, 107, 107, 0.25) !important;
-                }
-                section[data-testid="stSidebar"] div.st-key-btn_limpar_filtros [data-testid="stButton"] button:hover p,
-                section[data-testid="stSidebar"] div.st-key-btn_limpar_filtros [data-testid="stButton"] button:hover * {
-                    color: inherit !important;
-                }
-                </style>
-                """,
-                unsafe_allow_html=True,
-            )
-            st.button("Limpar filtros", key="btn_limpar_filtros", on_click=limpar_filtros,
-                      use_container_width=True)
+            # Filtro por regional (so admin; varias; lista vazia = todas)
+            if _f_regional is not None:
+                with _f_regional:
+                    # "NAO CLASSIFICADA" (zona fora da tabela) nao aparece como opcao
+                    regionais_disponiveis = sorted(set(regionais_das_os(df_for_types).unique()) - {REGIONAL_SEM})
+                    escolha_reg = st.session_state.get("regional_multiselect", [])
+                    validas = [r for r in escolha_reg if r in regionais_disponiveis]
+                    if validas != escolha_reg:
+                        st.session_state["regional_multiselect"] = validas
+                    st.markdown('<p class="hub-label">Regional</p>', unsafe_allow_html=True)
+                    selected_regionais = st.multiselect(
+                        "Regional", regionais_disponiveis, key="regional_multiselect",
+                        placeholder="Todas", label_visibility="collapsed",
+                    )
 
-        if df_for_types is not None:
-            st.markdown("---")
+            # Zera todos os filtros de uma vez (fica vermelho ao passar o mouse)
+            with _f_limpar:
+                st.button("× Limpar", key="btn_limpar_filtros", on_click=limpar_filtros,
+                          use_container_width=True)
 
-            # Upload do arquivo
-        st.markdown('<p class="hub-label">Carregar Extração</p>', unsafe_allow_html=True)
-        uploaded_file = st.file_uploader("Carregar extração", type=["xlsx", "xls"], key="file_upload", label_visibility="collapsed")
+            # Upload de uma nova extracao: so o icone (o texto fica escondido no CSS)
+            with _f_upload:
+                uploaded_file = st.file_uploader("Carregar extração", type=["xlsx", "xls"], key="file_upload",
+                                                 label_visibility="collapsed")
+                if uploaded_file is not None:
+                    carregar_extracao(uploaded_file)
 
-        if uploaded_file is not None:
-            carregar_extracao(uploaded_file)
-
-        st.markdown("---")
-        st.markdown(
-            f'<div class="hub-updated">Atualizado em {datetime.now(BR_TZ).strftime("%d/%m/%Y %H:%M")}</div>',
-            unsafe_allow_html=True,
-        )
+            # Login / logout do admin
+            with _f_admin:
+                if not st.session_state.is_admin:
+                    # Abre a janela de senha no meio da tela (ver "Janela de senha do admin")
+                    if st.button("Entrar como Admin", key="btn_login", use_container_width=True):
+                        st.session_state["_pedir_senha"] = True
+                        st.rerun()
+                else:
+                    if st.button("Sair do Admin", key="btn_logout", use_container_width=True):
+                        st.session_state.is_admin = False
+                        st.rerun()
 
 # ---------------------------------------------------------------------------
 # Janela de senha do admin (no meio da tela, com o fundo desfocado)
@@ -2594,7 +2631,7 @@ if st.session_state.get("_pedir_senha") and not st.session_state.is_admin:
             position: fixed;
             inset: 0;
             z-index: 999992;
-            background: rgba(10, 24, 52, 0.55);
+            background: rgba(238, 244, 253, 0.8);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
         }
@@ -2607,9 +2644,9 @@ if st.session_state.get("_pedir_senha") and not st.session_state.is_admin:
             z-index: 999993;
             padding: 32px 32px 24px 32px;
             border-radius: 24px;
-            background: rgba(15, 32, 68, 0.92);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+            background: #FFFFFF;
+            border: 1px solid rgba(22, 32, 63, 0.14);
+            box-shadow: 0 18px 40px rgba(22, 32, 63, 0.15);
         }
         .hub-login__icone {
             width: 56px;
@@ -2619,20 +2656,20 @@ if st.session_state.get("_pedir_senha") and not st.session_state.is_admin:
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #00D4AA;
-            background: rgba(0, 212, 170, 0.10);
-            border: 1px solid rgba(0, 212, 170, 0.45);
+            color: #35B9A6;
+            background: rgba(53, 185, 166, 0.10);
+            border: 1px solid rgba(53, 185, 166, 0.45);
         }
         .hub-login__titulo {
             text-align: center;
-            color: #FFFFFF;
+            color: #16203F;
             font-size: 20px;
             font-weight: 700;
             margin: 0 0 4px 0;
         }
         .hub-login__texto {
             text-align: center;
-            color: rgba(255, 255, 255, 0.65);
+            color: rgba(22, 32, 63, 0.65);
             font-size: 14px;
             margin: 0 0 6px 0;
         }
@@ -2704,9 +2741,9 @@ if df is None:
             margin: 9vh auto 0 auto;
             padding: 36px 40px 32px 40px;
             border-radius: 24px;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.14);
-            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+            background: #FFFFFF;
+            border: 1px solid rgba(22, 32, 63, 0.14);
+            box-shadow: 0 18px 40px rgba(22, 32, 63, 0.117);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
         }
@@ -2724,13 +2761,13 @@ if df is None:
             margin-top: 22px;
         }
         .st-key-hub_inicio [data-testid="stFileUploaderDropzone"] {
-            background: rgba(0, 212, 170, 0.06);
-            border: 1.5px dashed rgba(0, 212, 170, 0.55);
+            background: rgba(53, 185, 166, 0.06);
+            border: 1.5px dashed rgba(53, 185, 166, 0.55);
             border-radius: 14px;
         }
         .st-key-hub_inicio [data-testid="stFileUploaderDropzone"]:hover {
-            background: rgba(0, 212, 170, 0.12);
-            border-color: #00D4AA;
+            background: rgba(53, 185, 166, 0.12);
+            border-color: #35B9A6;
         }
         </style>
         """,
@@ -2763,16 +2800,8 @@ distribution = distribute_os(df)
 # ---------------------------------------------------------------------------
 # Header
 # ---------------------------------------------------------------------------
-logo = load_logo(LOGO_PATH)
-
-if logo is not None:
-    # centraliza a logo: a coluna do meio e a unica que recebe conteudo
-    _esq, _meio, _dir = st.columns([1, 2, 1])
-    with _meio:
-        st.image(logo, use_container_width=True)
-
-# folga entre a logo e os cards
-st.markdown("<div style='height: 30px'></div>", unsafe_allow_html=True)
+# (a faixa azul com a marca e os filtros e montada no topo do arquivo, em
+# "Cabecalho com filtros")
 
 is_todos = (selected_colab == "Todos")
 
@@ -2791,6 +2820,9 @@ if selected_tipos:
 # Filtro por cidade (sidebar)
 if selected_cidades:
     df_view = df_view[mascara_cidades(df_view, selected_cidades)]
+# Filtro por regional (so admin)
+if selected_regionais:
+    df_view = df_view[mascara_regionais(df_view, selected_regionais)]
 
 # OS executadas no HOP (Feito / Encerrado por outro) saem do grafico do Tramite
 # e dos cards ate o proximo relatorio (se ainda estiverem abertas nele, voltam)
@@ -2842,59 +2874,64 @@ if "Data Tramite" in df_aberto.columns:
 
 show_cards = is_todos or (not is_todos and selected_colab in distribution and not df_colab.empty)
 
-if show_cards:
-    col1, col2, col3, col4, col5 = st.columns(5)
-    with col1:
-        st.markdown(render_metric_card(
-            "clipboard", fmt_int(total_os), "OS's em aberto", "teal"
-        ), unsafe_allow_html=True)
-    with col2:
-        if cidade_atrasada != "-":
-            cidade_html = (f'<span class="hub-kpi__city" title="{_esc(cidade_atrasada)}">'
-                           f'{_esc(cidade_atrasada)}</span>')
-            cidade_label = f"Cidade mais atrasada ({qtd_cidade_atrasada} OS's)"
-        else:
-            cidade_html = "-"
-            cidade_label = "Cidade mais atrasada"
-        st.markdown(render_metric_card(
-            "pin", cidade_html, cidade_label, "ice"
-        ), unsafe_allow_html=True)
-    with col3:
-        st.markdown(render_metric_card(
-            "layers", str(tipos_count), "Tipos de serviços", "slate"
-        ), unsafe_allow_html=True)
-    with col4:
-        dia_fmt = dia_mais_antigo.strftime("%d/%m") if dia_mais_antigo else "--"
-        st.markdown(render_metric_card(
-            "calendar", dia_fmt, f"Dia mais atrasado ({qtd_dia_antigo} OS's)", "orange"
-        ), unsafe_allow_html=True)
-    with col5:
-        tmax_txt = f"TMAX {tmax}" if tmax is not None else "-"
-        tmax_label = (f"Trâmite mais antigo: {tmax_data.strftime('%d/%m')}"
-                      if tmax_data else "Sem OS em aberto")
-        st.markdown(render_metric_card(
-            "alarm", tmax_txt, tmax_label, "red"
-        ), unsafe_allow_html=True)
-elif not is_todos and selected_colab in distribution and df_colab.empty:
-    st.info("Nenhuma OS atribuida para este colaborador.")
-elif not is_todos:
-    absence = load_absence_config()
-    if selected_colab in absence:
-        st.warning(f"{selected_colab} esta ausente. OS's redistribuidas.")
-
-st.markdown("<div style='height: 20px'></div>", unsafe_allow_html=True)
-
 # Logado como admin, as abas do antigo Painel Administrativo ficam ao lado de
 # Acompanhamento (sem a aba intermediaria "Painel Administrativo").
 # (A aba "Mapa de Cobertura" foi retirada em 07/12/2026: o mapa pesava muito na
 # memoria do Streamlit Cloud e derrubava o app.)
-nomes_abas = ["Acompanhamento"]
+# Quem nao e admin so tem o Acompanhamento: sem barra de abas (um botao
+# "Acompanhamento" sozinho nao serve para nada). No admin aparecem todas.
 if st.session_state.is_admin:
-    nomes_abas += ["Visão Geral", "Tempos de Análise", "Cobertura de Ausencias", "Auditoria"]
-abas = st.tabs(nomes_abas)
-tab_acomp = abas[0]
-if st.session_state.is_admin:
-    tab_overview, tab_tempos, tab_absence, tab_audit = abas[1:]
+    # O container "hub-abas" so serve para o CSS achar a barra de abas e
+    # sobe-la para dentro da faixa azul, centralizada, abaixo dos filtros.
+    with st.container(key="hub-abas"):
+        abas = st.tabs(["Acompanhamento", "Visão Geral", "Tempos de Análise", "Cobertura de Ausencias", "Auditoria"])
+    tab_acomp, tab_overview, tab_tempos, tab_absence, tab_audit = abas
+else:
+    tab_acomp = st.container()
+
+# As abas ficam em cima dos cards; os cards so aparecem no Acompanhamento
+with tab_acomp:
+    if show_cards:
+        col1, col2, col3, col4, col5 = st.columns(5)
+        with col1:
+            st.markdown(render_metric_card(
+                "clipboard", fmt_int(total_os), "OS's em aberto", "teal"
+            ), unsafe_allow_html=True)
+        with col2:
+            if cidade_atrasada != "-":
+                cidade_html = (f'<span class="hub-kpi__city" title="{_esc(cidade_atrasada)}">'
+                               f'{_esc(cidade_atrasada)}</span>')
+                cidade_label = f"Cidade mais atrasada ({qtd_cidade_atrasada} OS's)"
+            else:
+                cidade_html = "-"
+                cidade_label = "Cidade mais atrasada"
+            st.markdown(render_metric_card(
+                "pin", cidade_html, cidade_label, "ice"
+            ), unsafe_allow_html=True)
+        with col3:
+            st.markdown(render_metric_card(
+                "layers", str(tipos_count), "Tipos de serviços", "slate"
+            ), unsafe_allow_html=True)
+        with col4:
+            dia_fmt = dia_mais_antigo.strftime("%d/%m") if dia_mais_antigo else "--"
+            st.markdown(render_metric_card(
+                "calendar", dia_fmt, f"Dia mais atrasado ({qtd_dia_antigo} OS's)", "orange"
+            ), unsafe_allow_html=True)
+        with col5:
+            tmax_txt = f"TMAX {tmax}" if tmax is not None else "-"
+            tmax_label = (f"Trâmite mais antigo: {tmax_data.strftime('%d/%m')}"
+                          if tmax_data else "Sem OS em aberto")
+            st.markdown(render_metric_card(
+                "alarm", tmax_txt, tmax_label, "red"
+            ), unsafe_allow_html=True)
+    elif not is_todos and selected_colab in distribution and df_colab.empty:
+        st.info("Nenhuma OS atribuida para este colaborador.")
+    elif not is_todos:
+        absence = load_absence_config()
+        if selected_colab in absence:
+            st.warning(f"{selected_colab} esta ausente. OS's redistribuidas.")
+
+    st.markdown("<div style='height: 20px'></div>", unsafe_allow_html=True)
 
 with tab_acomp:
     # ---------------------------------------------------------------------------
@@ -2932,7 +2969,7 @@ with tab_acomp:
                 x=list(range(len(dias))),
                 y=[topo * 0.96 - piso] * len(dias),
                 base=piso,
-                marker=dict(color="#00D4AA", opacity=0),
+                marker=dict(color="#35B9A6", opacity=0),
                 hoverinfo="none",
                 showlegend=False,
             ))
@@ -2973,10 +3010,10 @@ with tab_acomp:
                     # Escurece a base da area (mesmo efeito de antes, sumindo embaixo)
                     fig_os_dia.add_trace(go.Scatter(**area, fillgradient=dict(
                         type="vertical",
-                        colorscale=[[0, "rgba(11,26,54,0.75)"], [1, "rgba(11,26,54,0)"]],
+                        colorscale=[[0, "rgba(255,255,255,0.85)"], [1, "rgba(255,255,255,0)"]],
                     )))
                 except ValueError:  # Plotly antigo sem fillgradient
-                    fig_os_dia.add_trace(go.Scatter(**area, fillcolor="rgba(0,212,170,0.14)"))
+                    fig_os_dia.add_trace(go.Scatter(**area, fillcolor="rgba(53, 185, 166, 0.14)"))
 
             # Linha: pedacos curtos, cada um na cor da sua posicao (degrade na virada)
             passo_linha = 3
@@ -3001,15 +3038,15 @@ with tab_acomp:
                 customdata=dias,
                 mode="markers+text",
                 marker=dict(size=10, color=cores_dia,
-                            line=dict(color="#0A1628", width=2)),
+                            line=dict(color="#FFFFFF", width=2)),
                 text=qtd,
                 textposition="top center",
                 cliponaxis=False,
-                textfont=dict(color="rgba(255,255,255,0.92)", size=12),
+                textfont=dict(color="rgba(22, 32, 63, 0.92)", size=12),
                 hovertemplate=("<b>%{customdata}</b><br>%{y} OS em aberto"
-                               "<br><span style='color:#9fb3cc'>Clique para filtrar</span><extra></extra>"),
-                selected=dict(marker=dict(size=15, color="#FFFFFF")),
-                unselected=dict(marker=dict(opacity=1), textfont=dict(color="rgba(255,255,255,0.92)")),
+                               "<br><span style='color:#C9D3EA'>Clique para filtrar</span><extra></extra>"),
+                selected=dict(marker=dict(size=15, color="#26317F")),
+                unselected=dict(marker=dict(opacity=1), textfont=dict(color="rgba(22, 32, 63, 0.92)")),
                 showlegend=False,
             ))
 
@@ -3022,11 +3059,11 @@ with tab_acomp:
             if pos_marcado is not None:
                 fig_os_dia.add_shape(
                     type="line", x0=pos_marcado, x1=pos_marcado, y0=0, y1=1, yref="paper",
-                    line=dict(color="rgba(255,255,255,0.85)", width=2), layer="below",
+                    line=dict(color="rgba(22, 32, 63, 0.85)", width=2), layer="below",
                 )
                 fig_os_dia.add_trace(go.Scatter(
                     x=[pos_marcado], y=[qtd.iloc[pos_marcado]], mode="markers",
-                    marker=dict(size=15, color="#FFFFFF", line=dict(color="#0A1628", width=2)),
+                    marker=dict(size=15, color="#26317F", line=dict(color="#FFFFFF", width=3)),
                     hoverinfo="skip", showlegend=False,
                 ))
 
@@ -3041,7 +3078,7 @@ with tab_acomp:
                     tickvals=list(range(len(dias))),
                     ticktext=dias.tolist(),
                     range=[-0.5, len(dias) - 0.5],
-                    color="rgba(255,255,255,0.55)",
+                    color="rgba(22, 32, 63, 0.55)",
                     tickfont=dict(size=12),
                     showgrid=False,
                     showline=False,
@@ -3050,13 +3087,13 @@ with tab_acomp:
                     spikesnap="data",
                     spikethickness=1,
                     spikedash="dot",
-                    spikecolor="rgba(0,212,170,0.55)",
+                    spikecolor="rgba(53, 185, 166, 0.55)",
                 ),
                 yaxis=dict(
                     range=[piso, topo],
                     showticklabels=False,
                     showgrid=True,
-                    gridcolor="rgba(255,255,255,0.06)",
+                    gridcolor="rgba(22, 32, 63, 0.06)",
                     griddash="dot",
                     zeroline=False,
                 ),
@@ -3179,7 +3216,7 @@ with tab_acomp:
                     filter: brightness(1.15);
                 }
                 [class*="st-key-hub_tipo_bar_"]:hover .hub-bar__name {
-                    color: #FFFFFF;
+                    color: #16203F;
                 }
                 </style>
                 """,
@@ -3205,7 +3242,7 @@ with tab_acomp:
                               on_click=filtrar_tipo_pelo_grafico, args=(tipo,))
             if len(vermelhas_tipo):
                 st.markdown(
-                    '<div style="font-size:12px;color:rgba(255,255,255,0.62);margin-top:6px">'
+                    '<div style="font-size:12px;color:rgba(22, 32, 63, 0.62);margin-top:6px">'
                     f'<span style="color:{COR_ATRASO["vermelho"]};font-weight:700">Número em vermelho</span>: '
                     f'quantas OS daquele tipo estão com mais de {ATRASO_LIMITE} dias em aberto (já incluídas no total)</div>',
                     unsafe_allow_html=True,
@@ -3305,6 +3342,8 @@ if selected_tipos:
     df_mapa = df_mapa[mascara_tipos(df_mapa["Tipo de Solicitação"], selected_tipos)]
 if selected_cidades:
     df_mapa = df_mapa[mascara_cidades(df_mapa, selected_cidades)]
+if selected_regionais:
+    df_mapa = df_mapa[mascara_regionais(df_mapa, selected_regionais)]
 if selected_dia is not None:
     df_mapa = df_mapa[df_mapa["Data Tramite"].dt.date == selected_dia]
 
@@ -3348,6 +3387,8 @@ if st.session_state.is_admin:
             if selected_tipos:
                 filtros_ativos.append(selected_tipos[0] if len(selected_tipos) == 1
                                       else f"{len(selected_tipos)} tipos de servico")
+            if selected_regionais:
+                filtros_ativos.append("Regional " + ", ".join(selected_regionais))
             if selected_dia is not None:
                 filtros_ativos.append(selected_dia.strftime("%d/%m/%Y"))
             if dias_vg:
@@ -3373,7 +3414,7 @@ if st.session_state.is_admin:
                     if not city_counts.empty:
                         # Barras no padrao do Tipo de Servico, em vermelho
                         st.markdown(barras_html(list(city_counts.items()), len(df_dia_vg),
-                                                cor="#FF6B6B"),
+                                                cor="#E8615F"),
                                     unsafe_allow_html=True)
                     else:
                         st.info("Sem dados de cidade disponíveis.")
@@ -3418,6 +3459,8 @@ if st.session_state.is_admin:
                     df_e = df_e[mascara_tipos(df_e["Tipo de Solicitação"], selected_tipos)]
                 if selected_cidades and "Zona Ligacao" in df_e.columns:
                     df_e = df_e[mascara_cidades(df_e, selected_cidades)]
+                if selected_regionais and "Zona Ligacao" in df_e.columns:
+                    df_e = df_e[mascara_regionais(df_e, selected_regionais)]
 
                 # Considera apenas quem esta na distribuicao; usuarios divergentes
                 # (de outras equipes) sao desconsiderados.
@@ -3448,9 +3491,9 @@ if st.session_state.is_admin:
                         f'Total de encerradas: {fmt_int(enc_counts.sum())}</span>',
                         unsafe_allow_html=True,
                     )
-                    # Mesmo padrao de barras da Visao Geral, na cor original (#00D4AA)
+                    # Mesmo padrao de barras da Visao Geral, na cor original (#35B9A6)
                     itens_enc = list(enc_counts.sort_values(ascending=False).items())
-                    st.markdown(barras_html(itens_enc, int(enc_counts.sum()), cor="#00D4AA"),
+                    st.markdown(barras_html(itens_enc, int(enc_counts.sum()), cor="#35B9A6"),
                                 unsafe_allow_html=True)
 
     # -----------------------------------------------------------------------
@@ -3534,10 +3577,10 @@ if st.session_state.is_admin:
                         tipos_txt = _esc(", ".join(info.get("tipos") or [])) or "Todos os tipos"
 
                         st.markdown(f"""
-                        <div style="background: rgba(255,77,77,0.08); border: 1px solid rgba(255,77,77,0.2);
+                        <div style="background: rgba(232, 97, 95, 0.08); border: 1px solid rgba(232, 97, 95, 0.2);
                                     border-radius: 8px; padding: 12px; margin-bottom: 8px;">
-                            <div style="color: #FF6B6B; font-weight: 600;">{colab}</div>
-                            <div style="color: rgba(255,255,255,0.5); font-size: 12px;">
+                            <div style="color: #E8615F; font-weight: 600;">{colab}</div>
+                            <div style="color: rgba(22, 32, 63, 0.5); font-size: 12px;">
                                 Redirecionado para: {dest}<br>
                                 Dias redistribuídos: {dias_txt}<br>
                                 Tipos redistribuídos: {tipos_txt}<br>
@@ -3639,8 +3682,8 @@ if st.session_state.is_admin:
                     y=qtd_h,
                     text=[q if q else "" for q in qtd_h],
                     textposition="outside",
-                    textfont=dict(color="#FFFFFF", size=12),
-                    marker=dict(color="#00D4AA", cornerradius=6),
+                    textfont=dict(color="#16203F", size=12),
+                    marker=dict(color="#35B9A6", cornerradius=6),
                     customdata=[[f"{h:02d}:00", f"{h + 1:02d}:00", int(feitas_h.get(h, 0)),
                                  int(outro_h.get(h, 0))] for h in horas],
                     hovertemplate=("<b>%{customdata[0]} às %{customdata[1]}</b><br>"
@@ -3652,10 +3695,10 @@ if st.session_state.is_admin:
                     margin=dict(l=0, r=0, t=24, b=0),
                     height=280,
                     bargap=0.25,
-                    xaxis=dict(color="rgba(255,255,255,0.55)", showgrid=False, showline=False,
+                    xaxis=dict(color="rgba(22, 32, 63, 0.55)", showgrid=False, showline=False,
                                fixedrange=True),
                     yaxis=dict(showticklabels=False, showgrid=True, zeroline=False,
-                               gridcolor="rgba(255,255,255,0.06)", griddash="dot",
+                               gridcolor="rgba(22, 32, 63, 0.06)", griddash="dot",
                                range=[0, max(qtd_h + [1]) * 1.25], fixedrange=True),
                 )
                 st.plotly_chart(fig_h, use_container_width=True, config={"displayModeBar": False},
@@ -3749,8 +3792,8 @@ if st.session_state.is_admin:
                 audit_df = audit_df[audit_df["action"].isin(filter_action)]
 
             st.markdown(f"""
-            <div style="margin-bottom: 12px; color: rgba(255,255,255,0.5); font-size: 13px;">
-                Total de registros: <strong style="color:#00C896">{len(audit_df)}</strong>
+            <div style="margin-bottom: 12px; color: rgba(22, 32, 63, 0.5); font-size: 13px;">
+                Total de registros: <strong style="color:#1E9C8F">{len(audit_df)}</strong>
             </div>
             """, unsafe_allow_html=True)
 
@@ -3759,15 +3802,15 @@ if st.session_state.is_admin:
             linhas_audit = []
             for row in audit_df.to_dict("records"):
                 action_icon = "📥" if row["action"] == "download" else "🔄"
-                action_color = "#00C896" if row["action"] == "download" else "#FF9A2E"
+                action_color = "#1E9C8F" if row["action"] == "download" else "#F39232"
                 linhas_audit.append(
-                    '<div style="background: rgba(19,29,53,0.6); border-radius: 8px; padding: 10px 16px;'
-                    ' border: 1px solid rgba(255,255,255,0.04); margin-bottom: 6px;'
+                    '<div style="background: #FFFFFF; border-radius: 8px; padding: 10px 16px;'
+                    ' border: 1px solid rgba(38, 49, 127, 0.09); margin-bottom: 6px;'
                     ' display: flex; justify-content: space-between; align-items: center;"><div>'
                     f'<span style="margin-right: 8px;">{action_icon}</span>'
-                    f'<span style="color: #FFFFFF; font-weight: 500;">{_esc(str(row["colaborador"]))}</span>'
+                    f'<span style="color: #16203F; font-weight: 500;">{_esc(str(row["colaborador"]))}</span>'
                     f'<span style="color: {action_color}; font-size: 12px; margin-left: 8px;">{_esc(str(row["action"]))}</span>'
-                    f'</div><span style="color: rgba(255,255,255,0.4); font-size: 12px;">{_esc(str(row["timestamp"]))}</span>'
+                    f'</div><span style="color: rgba(22, 32, 63, 0.4); font-size: 12px;">{_esc(str(row["timestamp"]))}</span>'
                     '</div>')
             if linhas_audit:
                 st.markdown("".join(linhas_audit), unsafe_allow_html=True)
