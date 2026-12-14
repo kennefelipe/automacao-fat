@@ -1,11 +1,9 @@
+# Bloco de tema para o HOP no visual claro do Portal Servicos.
+# Se o repositorio ja tiver .streamlit/config.toml, copie so a secao [theme]
+# para dentro dele (mantendo as outras secoes, como [server]).
 [theme]
-primaryColor = "#00C896"
-backgroundColor = "#0A1628"
-secondaryBackgroundColor = "#131D35"
-textColor = "#FFFFFF"
-font = "sans serif"
-
-[server]
-maxUploadSize = 200
-# Serve a pasta static/ em app/static/ (fundo do HUB no CSS)
-enableStaticServing = true
+base = "light"
+primaryColor = "#26317F"
+backgroundColor = "#EEF4FD"
+secondaryBackgroundColor = "#F3F7FE"
+textColor = "#16203F"
