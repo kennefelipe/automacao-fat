@@ -2712,29 +2712,11 @@ if st.session_state.get("_pedir_senha") and not st.session_state.is_admin:
 df = st.session_state.df_loaded
 
 if df is None:
-    # Tela inicial: sem sidebar. A logo fica fixa no canto da tela e o upload
-    # do relatorio fica dentro do card "Nenhum arquivo carregado".
-    logo_inicio = load_logo_centralizada_no_c(ICONE_FAT)
-    if logo_inicio is not None:
-        buf_logo = BytesIO()
-        logo_inicio.save(buf_logo, format="PNG")
-        st.markdown(
-            '<img class="hub-logo-canto" alt="Faturamento" src="data:image/png;base64,'
-            + base64.b64encode(buf_logo.getvalue()).decode() + '">',
-            unsafe_allow_html=True,
-        )
+    # Tela inicial: so o card "Nenhum arquivo carregado" com o upload do
+    # relatorio (sem a logo da CORSAN no canto).
     st.markdown(
         """
         <style>
-        .hub-logo-canto {
-            position: fixed;
-            top: 18px;
-            left: 28px;
-            width: 230px;
-            max-width: 40vw;
-            height: auto;
-            z-index: 999991;
-        }
         /* card de upload: mesmo visual do card "Nenhum arquivo carregado" */
         .st-key-hub_inicio {
             max-width: 470px;
