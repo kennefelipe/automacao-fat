@@ -2607,7 +2607,7 @@ if st.session_state.df_loaded is not None:
             else:
                 _f_regional = None
                 _f_colab, _f_tipo, _f_cidade, _f_limpar, _f_upload, _f_admin = st.columns(
-                    [1.3, 1.7, 1.5, 1.0, 1.0, 1.0], vertical_alignment="bottom")
+                    [1.8, 1.55, 1.4, 0.95, 0.38, 1.2], vertical_alignment="bottom")
 
             # Seletor de colaborador
             with _f_colab:
@@ -2748,6 +2748,20 @@ if st.session_state.get("_pedir_senha") and not st.session_state.is_admin:
         .st-key-hub_login [data-testid="stForm"] {
             border: none;
             padding: 0;
+        }
+        /* Cancelar: cores fixas, nao depende do tema do Streamlit */
+        .st-key-hub_login button[data-testid="stBaseButton-secondaryFormSubmit"] {
+            background: #FFFFFF !important;
+            color: #26317F !important;
+            border: 1px solid rgba(38, 49, 127, 0.28) !important;
+        }
+        .st-key-hub_login button[data-testid="stBaseButton-secondaryFormSubmit"] p {
+            color: #26317F !important;
+            font-weight: 600;
+        }
+        .st-key-hub_login button[data-testid="stBaseButton-secondaryFormSubmit"]:hover {
+            background: #EEF2FB !important;
+            border-color: rgba(38, 49, 127, 0.5) !important;
         }
         </style>
         <div class="hub-login-fundo"></div>
@@ -3938,7 +3952,9 @@ if st.session_state.is_admin:
                     height=280,
                     bargap=0.25,
                     xaxis=dict(color="rgba(22, 32, 63, 0.55)", showgrid=False, showline=False,
-                               fixedrange=True),
+                               fixedrange=True,
+                               # Cor fixa: nao depende do tema do Streamlit
+                               tickfont=dict(size=12, color="#55618A")),
                     yaxis=dict(showticklabels=False, showgrid=True, zeroline=False,
                                gridcolor="rgba(22, 32, 63, 0.06)", griddash="dot",
                                range=[0, max(qtd_h + [1]) * 1.25], fixedrange=True),
