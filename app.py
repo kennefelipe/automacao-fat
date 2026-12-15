@@ -17,6 +17,8 @@ import base64
 import time
 import pickle
 import uuid
+import sys
+import ctypes
 from html import escape as _esc
 
 icone = Image.open(os.path.join(os.path.dirname(__file__), "logo-corsan-att.png"))
@@ -29,6 +31,42 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+# ---------------------------------------------------------------------------
+# Devolver memoria ao servidor
+# ---------------------------------------------------------------------------
+# No Streamlit Cloud (Linux) o Python libera a memoria das telas ja
+# desenhadas, mas o sistema nao a pega de volta: ela fica reservada no
+# processo e soma no limite do app. Aqui, de tempos em tempos, recolhemos o
+# que sobrou das execucoes anteriores e devolvemos a sobra ao sistema
+# (malloc_trim). Em Windows/Mac so roda o gc.collect.
+LIMPEZA_MEMORIA_SEG = 15  # no maximo uma limpeza a cada 15s (todas as sessoes)
+
+
+@st.cache_resource
+def _estado_limpeza_memoria():
+    """Compartilhado entre as sessoes: hora da ultima limpeza e uma trava."""
+    return {"ultima": 0.0, "trava": threading.Lock()}
+
+
+def liberar_memoria(forcar=False):
+    """Recolhe o lixo do Python e devolve a memoria livre ao sistema."""
+    est = _estado_limpeza_memoria()
+    if not forcar and time.time() - est["ultima"] < LIMPEZA_MEMORIA_SEG:
+        return
+    if not est["trava"].acquire(blocking=False):
+        return  # outra sessao ja esta limpando agora
+    try:
+        gc.collect()
+        if sys.platform.startswith("linux"):
+            try:
+                ctypes.CDLL("libc.so.6").malloc_trim(0)
+            except Exception:
+                pass
+        est["ultima"] = time.time()
+    finally:
+        est["trava"].release()
+
 
 # ---------------------------------------------------------------------------
 # Relatorio salvo de cada pessoa (para o HOP nao voltar sozinho a tela inicial)
@@ -337,9 +375,10 @@ TIPOS_BACKLOG = [
     "Transferência de Débitos para outra Ligação",
 ]
 
-# Tipos que so aparecem no HOP depois de executados em campo: sem
-# "Ocorrência Encerramento" preenchida a OS ainda nao pode ser encerrada,
-# entao fica oculta. Comparacao pelo nome, igual ao BACKLOG.
+# Tipos que so aparecem no HOP depois de executados em campo: so entram as
+# OS com "Ocorrência Encerramento" = EXECUTADO (ex.: "0-EXECUTADO"); vazias ou
+# com outra ocorrencia (Cliente ausente, Suspenso...) ficam ocultas.
+# Comparacao pelo nome, igual ao BACKLOG.
 TIPOS_EXIGEM_OCORRENCIA = [
     "Repasse de Leitura - Grandes Clientes",
     "Verificação de Consumo - Faturamento",
@@ -1969,7 +2008,7 @@ _EXIGEM_OCORRENCIA_NORM = {norm_tipo(t) for t in TIPOS_EXIGEM_OCORRENCIA}
 
 
 def ocultar_sem_ocorrencia(df):
-    """Tira das abertas as OS de TIPOS_EXIGEM_OCORRENCIA ainda nao executadas.
+    """Das OS de TIPOS_EXIGEM_OCORRENCIA, deixa so as EXECUTADAS em campo.
 
     Retorna (df filtrado, qtd ocultada, coluna_encontrada). Se a extracao nao
     trouxer a coluna Ocorrência Encerramento, nada e ocultado.
@@ -1981,9 +2020,10 @@ def ocultar_sem_ocorrencia(df):
     if "Tipo de Solicitação" not in df.columns:
         return df, 0, True
     exige = df["Tipo de Solicitação"].map(norm_tipo).isin(_EXIGEM_OCORRENCIA_NORM)
-    texto = df[col].astype(str).str.strip().str.lower()
-    vazia = df[col].isna() | texto.isin(_VAZIOS).fillna(False).astype(bool)
-    ocultar = exige & vazia
+    # So "EXECUTADO" (com ou sem codigo na frente, ex.: "0-EXECUTADO") libera
+    texto = df[col].map(norm_tipo)
+    executada = df[col].notna() & texto.str.fullmatch(r"(\d+ )?executad[oa]").fillna(False).astype(bool)
+    ocultar = exige & ~executada
     return df[~ocultar].copy(), int(ocultar.sum()), True
 
 
@@ -2508,7 +2548,7 @@ def sair_relatorio():
     for k in _CHAVES_RELATORIO:
         st.session_state[k] = None
     st.session_state.pop("_carregando_desde", None)
-    gc.collect()
+    liberar_memoria(forcar=True)
 
 
 def filtrar_tipo_pelo_grafico(tipo):
@@ -2634,7 +2674,7 @@ def carregar_extracao(uploaded_file):
         # Guarda em disco: se a conexao cair, a pessoa volta com o mesmo relatorio
         salvar_relatorio_sessao()
         del df_raw
-        gc.collect()  # devolve a memoria da leitura do Excel
+        liberar_memoria(forcar=True)  # devolve a memoria da leitura do Excel
         st.success(msg)
         if not tem_col_ocorrencia:
             st.warning("A coluna 'Ocorrência Encerramento' não foi exportada na extração: "
@@ -4177,3 +4217,6 @@ if tela_carregando is not None:
     if falta > 0:
         time.sleep(falta)
     tela_carregando.empty()
+
+# Fim de cada execucao: solta a memoria das telas anteriores
+liberar_memoria()
