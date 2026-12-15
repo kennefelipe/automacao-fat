@@ -15,6 +15,8 @@ import gc
 import threading
 import base64
 import time
+import pickle
+import uuid
 from html import escape as _esc
 
 icone = Image.open(os.path.join(os.path.dirname(__file__), "logo-corsan-att.png"))
@@ -27,6 +29,74 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+# ---------------------------------------------------------------------------
+# Relatorio salvo de cada pessoa (para o HOP nao voltar sozinho a tela inicial)
+# ---------------------------------------------------------------------------
+# O relatorio enviado ficava so na memoria da sessao. Quando a conexao cai
+# (notebook hiberna, VPN/Wi-Fi oscila, aba parada muito tempo) ou o app
+# reinicia, o Streamlit abre uma sessao nova e vazia, e a pessoa voltava para
+# a tela de upload sem aviso. Agora cada envio e salvo em disco com um codigo
+# aleatorio que fica no endereco da pagina (?r=...). Uma sessao nova com esse
+# codigo reabre o mesmo relatorio. Cada pessoa continua com o seu proprio
+# relatorio; nada e compartilhado.
+RELATORIOS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "relatorios_sessao")
+RELATORIO_VALIDADE_H = 12  # depois disso o salvo e apagado (relatorio velho nao volta)
+_CHAVES_RELATORIO = ("df_loaded", "df_encerradas", "col_encerramento",
+                     "relatorio_id", "relatorio_carregado_em", "relatorio_msg")
+
+
+def _codigo_relatorio():
+    """Codigo do relatorio salvo que esta no endereco (None se nao tem)."""
+    cod = str(st.query_params.get("r", ""))
+    return cod if re.fullmatch(r"[0-9a-f]{16}", cod) else None
+
+
+def salvar_relatorio_sessao():
+    """Grava em disco o relatorio desta pessoa e poe o codigo no endereco."""
+    try:
+        os.makedirs(RELATORIOS_DIR, exist_ok=True)
+        cod = _codigo_relatorio() or uuid.uuid4().hex[:16]
+        dados = {k: st.session_state.get(k) for k in _CHAVES_RELATORIO}
+        tmp = os.path.join(RELATORIOS_DIR, f"{cod}.tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump(dados, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, os.path.join(RELATORIOS_DIR, f"{cod}.pkl"))
+        st.query_params["r"] = cod
+        # Limpa os salvos vencidos (de todo mundo) para nao encher o disco
+        limite = time.time() - RELATORIO_VALIDADE_H * 3600
+        for nome in os.listdir(RELATORIOS_DIR):
+            caminho = os.path.join(RELATORIOS_DIR, nome)
+            try:
+                if os.path.getmtime(caminho) < limite:
+                    os.remove(caminho)
+            except OSError:
+                pass
+    except Exception:
+        pass  # sem disco o HOP segue funcionando como antes
+
+
+def restaurar_relatorio_sessao():
+    """Sessao nova (conexao caiu / app reiniciou): reabre o relatorio salvo."""
+    if st.session_state.get("df_loaded") is not None:
+        return
+    cod = _codigo_relatorio()
+    if not cod:
+        return
+    caminho = os.path.join(RELATORIOS_DIR, f"{cod}.pkl")
+    try:
+        if time.time() - os.path.getmtime(caminho) > RELATORIO_VALIDADE_H * 3600:
+            return
+        with open(caminho, "rb") as f:
+            dados = pickle.load(f)
+    except Exception:
+        return
+    for k in _CHAVES_RELATORIO:
+        if k in dados:
+            st.session_state[k] = dados[k]
+
+
+restaurar_relatorio_sessao()
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -2423,6 +2493,24 @@ def limpar_filtros():
         del st.session_state[chave]
 
 
+def sair_relatorio():
+    """Botao 'Sair' da faixa: fecha o relatorio desta pessoa e volta para a
+    tela inicial, onde ela envia a extracao nova. Apaga o relatorio salvo e
+    tira o codigo do endereco: recarregar a pagina nao traz o antigo de volta."""
+    cod = _codigo_relatorio()
+    if cod:
+        try:
+            os.remove(os.path.join(RELATORIOS_DIR, f"{cod}.pkl"))
+        except OSError:
+            pass
+    if "r" in st.query_params:
+        del st.query_params["r"]
+    for k in _CHAVES_RELATORIO:
+        st.session_state[k] = None
+    st.session_state.pop("_carregando_desde", None)
+    gc.collect()
+
+
 def filtrar_tipo_pelo_grafico(tipo):
     """Clique numa barra de 'Distribuicao por Tipo de Servico': filtra so esse
     tipo na sidebar. Se o filtro ja era so esse tipo, limpa (volta a 'Todos')."""
@@ -2543,6 +2631,8 @@ def carregar_extracao(uploaded_file):
         if len(df_enc):
             msg += f" · {len(df_enc)} encerradas"
         st.session_state["relatorio_msg"] = msg
+        # Guarda em disco: se a conexao cair, a pessoa volta com o mesmo relatorio
+        salvar_relatorio_sessao()
         del df_raw
         gc.collect()  # devolve a memoria da leitura do Excel
         st.success(msg)
@@ -2600,14 +2690,14 @@ if st.session_state.df_loaded is not None:
             )
         # Linha 2: painel de filtros, com o rotulo em cima de cada campo
         with st.container(key="hub-filtros"):
-            # Colaborador | Tipo | Cidade | [Regional, so admin] | Limpar | Upload (so o icone) | Admin
+            # Colaborador | Tipo | Cidade | [Regional, so admin] | Limpar | Admin | Sair
             if st.session_state.is_admin:
-                _f_colab, _f_tipo, _f_cidade, _f_regional, _f_limpar, _f_upload, _f_admin = st.columns(
-                    [1.15, 1.45, 1.25, 1.1, 0.85, 0.85, 0.85], vertical_alignment="bottom")
+                _f_colab, _f_tipo, _f_cidade, _f_regional, _f_limpar, _f_admin, _f_sair = st.columns(
+                    [1.1, 1.3, 1.1, 1.0, 1.0, 1.0, 1.0], vertical_alignment="bottom")
             else:
                 _f_regional = None
-                _f_colab, _f_tipo, _f_cidade, _f_limpar, _f_upload, _f_admin = st.columns(
-                    [1.8, 1.55, 1.4, 0.95, 0.38, 1.2], vertical_alignment="bottom")
+                _f_colab, _f_tipo, _f_cidade, _f_limpar, _f_admin, _f_sair = st.columns(
+                    [1.5, 1.3, 1.2, 1.3, 1.3, 1.3], vertical_alignment="bottom")
 
             # Seletor de colaborador
             with _f_colab:
@@ -2673,13 +2763,6 @@ if st.session_state.df_loaded is not None:
                 st.button("Limpar", key="btn_limpar_filtros", on_click=limpar_filtros,
                           icon=":material/close:", use_container_width=True)
 
-            # Upload de uma nova extracao: so o icone (o texto fica escondido no CSS)
-            with _f_upload:
-                uploaded_file = st.file_uploader("Carregar extração", type=["xlsx", "xls"], key="file_upload",
-                                                 label_visibility="collapsed")
-                if uploaded_file is not None:
-                    carregar_extracao(uploaded_file)
-
             # Login / logout do admin
             with _f_admin:
                 if not st.session_state.is_admin:
@@ -2691,6 +2774,11 @@ if st.session_state.df_loaded is not None:
                     if st.button("Sair do Admin", key="btn_logout", use_container_width=True):
                         st.session_state.is_admin = False
                         st.rerun()
+
+            # Sair: fecha o relatorio e volta para a tela inicial (novo upload)
+            with _f_sair:
+                st.button("Sair", key="btn_sair_relatorio", on_click=sair_relatorio,
+                          icon=":material/logout:", use_container_width=True)
 
 # ---------------------------------------------------------------------------
 # Janela de senha do admin (no meio da tela, com o fundo desfocado)
