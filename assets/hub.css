@@ -1031,31 +1031,3 @@ div[data-testid="stMainBlockContainer"]:has(.st-key-hub-topo) { padding-top: 0 !
 .hub-k--mini { padding-left: 14px; padding-right: 12px; }
 .hub-k--mini .hub-k__topo { gap: 7px; }
 .hub-k--mini .hub-k__rotulo { letter-spacing: 0.01em; }
-
-/* ---------- Upload da faixa (quem nao e admin): quadrado so com o icone ----------
-   Mesmo fundo e borda do Limpar/Admin (sem o tracejado), 40x40, encostado
-   no botao do Admin. */
-.st-key-hub-filtros:has(.st-key-btn_login) [data-testid="stFileUploader"] { display: flex; justify-content: center; }
-.st-key-hub-filtros:has(.st-key-btn_login) [data-testid="stFileUploaderDropzone"] {
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    min-height: 40px;
-    margin: 0 auto;
-    background: rgba(255, 255, 255, 0.08) !important;
-    border: 1px solid rgba(255, 255, 255, 0.22) !important;
-    border-radius: 12px !important;
-    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
-}
-.st-key-hub-filtros:has(.st-key-btn_login) [data-testid="stFileUploaderDropzone"]:hover {
-    background: rgba(42, 212, 201, 0.18) !important;
-    border-color: rgba(42, 212, 201, 0.7) !important;
-    transform: translateY(-1px);
-}
-.st-key-hub-filtros:has(.st-key-btn_login) [data-testid="stFileUploaderDropzone"] button {
-    width: 38px;
-    height: 38px;
-}
-.st-key-hub-filtros:has(.st-key-btn_login) [data-testid="stFileUploaderDropzone"]:hover button [data-testid="stIconMaterial"] {
-    color: #2AD4C9 !important;
-}
