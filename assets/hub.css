@@ -872,6 +872,30 @@ div[data-testid="stMainBlockContainer"]:has(.st-key-hub-topo) { padding-top: 0 !
     box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.5);
 }
 
+/* ---------- Filtros congelados no topo ----------
+   Ao rolar a tela, a faixa azul sobe ate a caixa de filtros encostar no topo
+   e para ali (a marca sai da tela; filtros e, no admin, as abas ficam). As
+   distancias exatas (--hub-fixo-topo / --hub-fixo-abas) sao medidas pelo
+   script _FILTROS_JS do app.py; os valores abaixo sao so o padrao. */
+/* (o sticky vai na "caixa" que o Streamlit poe em volta da faixa) */
+[data-testid="stLayoutWrapper"]:has(> .st-key-hub-topo) {
+    position: sticky;
+    top: var(--hub-fixo-topo, -66px);
+    z-index: 990;
+}
+.st-key-hub-abas [data-testid="stTabs"]:not([data-testid="stTabPanel"] [data-testid="stTabs"]) > div > [role="tablist"],
+.st-key-hub-abas [role="tablist"]:not([data-testid="stTabPanel"] [role="tablist"]) {
+    position: sticky;
+    top: var(--hub-fixo-abas, 116px);
+    z-index: 991;
+}
+/* A barra transparente do Streamlit (60px no topo) fica por cima dos filtros
+   congelados: ela deixa o clique passar, menos nos proprios botoes dela */
+.stApp:has(.st-key-hub-topo) header[data-testid="stHeader"] { pointer-events: none; }
+.stApp:has(.st-key-hub-topo) header[data-testid="stHeader"] button,
+.stApp:has(.st-key-hub-topo) header[data-testid="stHeader"] a,
+.stApp:has(.st-key-hub-topo) header[data-testid="stHeader"] [data-testid="stStatusWidget"] { pointer-events: auto; }
+
 /* Botoes da faixa (Limpar, Upload, Admin) todos do mesmo tamanho: 40px de altura */
 .st-key-hub-topo .stButton > button { height: 40px; padding-left: 8px !important; padding-right: 8px !important; }
 .st-key-hub-topo .stButton > button [data-testid="stIconMaterial"] { color: #FFFFFF !important; font-size: 18px !important; }
@@ -1031,3 +1055,96 @@ div[data-testid="stMainBlockContainer"]:has(.st-key-hub-topo) { padding-top: 0 !
 .hub-k--mini { padding-left: 14px; padding-right: 12px; }
 .hub-k--mini .hub-k__topo { gap: 7px; }
 .hub-k--mini .hub-k__rotulo { letter-spacing: 0.01em; }
+
+/* ---------- Aba Tempos de Analise: tabelas por tipo / por colaborador ---------- */
+.hub-tt-wrap {
+    margin-top: 6px;
+    max-height: 420px;
+    overflow-y: auto;
+}
+.hub-tt {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    font-size: 13px;
+    color: var(--hub-text);
+}
+.hub-tt th {
+    position: sticky;
+    top: 0;
+    background: #FFFFFF;
+    z-index: 1;
+    text-align: right;
+    padding: 6px 8px 8px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--hub-faint);
+    border-bottom: 1px solid var(--hub-line-2);
+    white-space: nowrap;
+}
+.hub-tt th:first-child { text-align: left; width: 44%; padding-left: 4px; }
+.hub-tt th:nth-child(2) { width: 9%; }
+.hub-tt th:nth-child(3) { width: 17%; }
+.hub-tt td {
+    padding: 9px 8px;
+    border-bottom: 1px solid var(--hub-line);
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.hub-tt tbody tr {
+    animation: hubRise 0.5s var(--hub-ease) both;
+    animation-delay: calc(var(--i, 0) * 35ms);
+    transition: background 0.2s var(--hub-ease);
+}
+.hub-tt tbody tr:hover { background: var(--hub-ice); }
+.hub-tt tbody tr:last-child td { border-bottom: none; }
+.hub-tt__nome {
+    text-align: left !important;
+    padding-left: 4px !important;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.hub-tt__os span {
+    display: inline-block;
+    min-width: 28px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(53, 185, 166, 0.14);
+    color: var(--hub-teal-2);
+    font-weight: 800;
+    font-size: 12px;
+    text-align: center;
+}
+.hub-tt__medio b { font-weight: 800; color: var(--hub-navy); }
+.hub-tt__barra {
+    display: block;
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 999px;
+    background: rgba(38, 49, 127, 0.08);
+    overflow: hidden;
+}
+.hub-tt__barra i {
+    display: block;
+    height: 100%;
+    margin-left: auto;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #5B82DE, var(--hub-navy));
+}
+.hub-tt__min { color: var(--hub-teal-2); font-weight: 600; }
+.hub-tt__max { color: #D9443F; font-weight: 600; }
+/* Sem as bordas que o Streamlit poe em toda tabela de markdown */
+.hub-tt, .hub-tt-wrap table { border: none !important; margin: 0 !important; }
+.hub-tt th, .hub-tt td {
+    border-left: none !important;
+    border-right: none !important;
+    border-top: none !important;
+}
+.hub-tt th { border-bottom: 1px solid var(--hub-line-2) !important; }
+.hub-tt td { border-bottom: 1px solid var(--hub-line) !important; }
+.hub-tt tbody tr:last-child td { border-bottom: none !important; }
