@@ -305,20 +305,124 @@ except TypeError:
 # Preencha as zonas de cada colaborador abaixo.
 # Exemplo: "Nome": [1, 2, 3, 10, 15]
 # ---------------------------------------------------------------------------
-# Nova distribuicao (planilha Analise_OS_e_Nova_Distribuicao_Set-Nov2026,
-# aba 'Zonas para o Sistema', aplicada em 26/11/2026): 318 zonas, 8 responsaveis.
-# Thauane, Gabriel e Felipe sairam do HOP em 27/11/2026 (sem OS atribuidas).
-COLABORADORES_ZONAS = {
-    "ALEXANDRE PEDROSO LOPES": [],
-    "AMANDA BARCELLOS": [1, 2, 13, 20, 30, 40, 41, 48, 51, 53, 59, 60, 65, 71, 79, 88, 105, 107, 116, 127, 138, 146, 148, 149, 154, 164, 166, 174, 177, 178, 179, 204, 206, 213, 217, 218, 220, 232, 236, 241, 248, 250, 261, 269, 284, 286, 406, 410, 422, 432, 467, 468, 490],
-    "CLEVER FANFA SARMENTO JUNIOR": [82],
-    "ELIANA CATARINA BALOK CHAGAS": [46, 57, 97, 132, 143, 145, 155, 187, 225, 226, 227, 239, 245, 263, 272, 298, 414, 415, 430],
-    "HELLEN SCHIMIDT DIAS": [7, 31, 96, 210],
-    "KEVIN SANSONOVICK MELLO": [11, 12, 15, 19, 24, 27, 38, 45, 47, 54, 66, 72, 81, 83, 85, 87, 92, 106, 108, 118, 129, 131, 137, 161, 167, 169, 195, 205, 221, 223, 228, 249, 275, 276, 285, 292, 294, 311, 403, 404, 416, 425, 439, 444, 446, 463, 465, 498],
-    "MAYARA AMARAL DORNELLES": [4, 5, 9, 14, 22, 25, 26, 28, 29, 33, 34, 36, 39, 42, 44, 52, 55, 56, 62, 63, 64, 69, 70, 73, 94, 99, 100, 101, 102, 110, 114, 115, 119, 122, 130, 152, 153, 156, 157, 159, 160, 162, 163, 165, 173, 180, 182, 184, 185, 186, 188, 189, 190, 191, 192, 194, 196, 198, 199, 201, 202, 208, 224, 229, 230, 231, 233, 242, 256, 257, 258, 277, 279, 281, 283, 293, 296, 409, 411, 423, 426, 433, 438, 441, 442, 443, 452, 461, 466, 497],
-    "PEDRO ARTHUR ALVES DE FREITAS": [6, 8, 10, 17, 18, 21, 23, 32, 35, 37, 43, 49, 50, 58, 61, 67, 74, 75, 76, 77, 78, 80, 84, 86, 89, 90, 91, 93, 98, 103, 104, 109, 111, 113, 117, 120, 121, 123, 124, 125, 128, 133, 135, 136, 139, 140, 141, 144, 147, 150, 151, 158, 168, 170, 171, 175, 176, 193, 197, 200, 207, 211, 212, 214, 215, 216, 219, 235, 237, 238, 240, 251, 262, 270, 280, 289, 295, 297, 299, 405, 408, 412, 413, 418, 419, 420, 421, 429, 435, 445, 447, 449, 451, 455, 458, 460, 491, 499],
-    "PRISCILA DA SILVA LIMA": [68, 95, 181, 209, 222],  # + 95 Gramado (empreendedores de Gramado)
+# Nova divisao por TIPO + ZONA (planilha Divisao_OS_Dez2026_v2, aplicada em
+# 21/12/2026). Cada tipo de servico (codigo do SCAE) tem um dono:
+#   - texto: fila unica estadual (a pessoa recebe esse tipo de todas as cidades)
+#   - dicionario {pessoa: [zonas]}: o tipo e dividido por zona entre as pessoas
+# Priscila saiu do grupo. Thauane voltou (Erro de Leitura). "RECRUTA" e um
+# coringa (usuario novo ainda sem pessoa definida).
+ALEXANDRE = "ALEXANDRE PEDROSO LOPES"
+AMANDA = "AMANDA BARCELLOS"
+CLEVER = "CLEVER FANFA SARMENTO JUNIOR"
+KEVIN = "KEVIN SANSONOVICK MELLO"
+RECRUTA = "RECRUTA"
+
+# Retificacao de Fatura - Erro de Leitura (106008): por regional inteira.
+# Mayara = Leste + Oeste; Thauane = Central + Norte + Sul.
+ZONAS_ERRO_LEITURA = {
+    "MAYARA AMARAL DORNELLES": [  # Leste + Oeste
+        4, 5, 7, 22, 25, 26, 29, 31, 33, 36, 39, 42, 45, 46, 52, 55, 57, 62, 63, 70, 82, 94, 96,
+        97, 99, 101, 102, 110, 115, 122, 130, 132, 143, 145, 155, 159, 160, 162, 163, 173, 182,
+        185, 186, 187, 188, 189, 190, 191, 192, 194, 199, 201, 202, 208, 210, 224, 225, 226, 227,
+        229, 230, 231, 233, 239, 242, 245, 256, 257, 263, 272, 279, 293, 294, 296, 298, 409,
+        411, 414, 415, 426, 430, 433, 438, 441, 442, 443, 452, 461
+    ],
+    "THAUANE REBELLO GARIN": [  # Central + Norte + Sul
+        1, 2, 6, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24, 27, 28, 30, 32, 34,
+        35, 37, 38, 40, 41, 43, 44, 47, 48, 49, 50, 51, 53, 54, 56, 58, 59, 60, 61, 64, 65, 66,
+        67, 68, 69, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 83, 84, 85, 86, 87, 88, 89, 90,
+        91, 92, 93, 95, 98, 100, 103, 104, 105, 106, 107, 108, 109, 111, 113, 114, 116, 117,
+        118, 119, 120, 121, 123, 124, 125, 127, 128, 129, 131, 133, 135, 136, 137, 138, 139,
+        140, 141, 144, 146, 147, 148, 149, 150, 151, 152, 153, 154, 156, 157, 158, 161, 164,
+        165, 166, 167, 168, 169, 170, 171, 174, 175, 176, 177, 178, 179, 180, 181, 184, 193,
+        195, 196, 197, 198, 200, 204, 205, 206, 207, 209, 211, 212, 213, 214, 215, 216, 217,
+        218, 219, 220, 221, 222, 223, 228, 232, 235, 236, 237, 238, 240, 241, 248, 249, 250,
+        251, 258, 261, 262, 269, 270, 275, 276, 277, 280, 281, 283, 284, 285, 286, 289, 292,
+        295, 297, 299, 311, 403, 404, 405, 406, 408, 410, 412, 413, 416, 418, 419, 420, 421,
+        422, 423, 425, 429, 432, 435, 439, 444, 445, 446, 447, 449, 451, 455, 458, 460, 463,
+        465, 466, 467, 468, 490, 491, 497, 498, 499
+    ],
 }
+
+# Retificacao de Fatura geral (106006): Pedro = Norte + Central + Imbe,
+# Balneario Pinhal e Arroio do Sal; Hellen = Sul + Oeste + Guaiba,
+# Cachoeirinha, Tramandai e Torres; Eliana = demais cidades do Leste.
+ZONAS_RETIFICACAO = {
+    "PEDRO ARTHUR ALVES DE FREITAS": [  # Norte + Central + 3 do Leste
+        1, 2, 6, 8, 10, 11, 13, 15, 17, 18, 20, 21, 23, 24, 28, 30, 32, 35, 37, 40, 41, 43, 48,
+        49, 50, 51, 53, 58, 59, 60, 61, 65, 66, 67, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 83,
+        84, 86, 87, 88, 89, 90, 91, 93, 95, 98, 103, 104, 105, 107, 108, 109, 111, 113, 116,
+        117, 118, 119, 120, 121, 123, 124, 125, 127, 128, 133, 135, 136, 137, 138, 139, 140,
+        141, 144, 146, 147, 148, 149, 150, 151, 154, 155, 158, 161, 164, 166, 167, 168, 170,
+        171, 174, 175, 176, 177, 178, 179, 180, 193, 197, 200, 204, 206, 207, 211, 212, 213,
+        214, 215, 216, 217, 218, 219, 220, 223, 232, 235, 236, 237, 238, 240, 241, 248, 250,
+        251, 261, 262, 269, 270, 272, 276, 280, 284, 286, 289, 295, 297, 299, 405, 406, 408,
+        410, 412, 413, 414, 418, 419, 420, 421, 422, 425, 429, 432, 435, 445, 447, 449, 451,
+        455, 458, 460, 465, 467, 468, 490, 491, 497, 498, 499
+    ],
+    "HELLEN SCHIMIDT DIAS": [  # Sul + Oeste + 4 do Leste
+        4, 5, 9, 12, 14, 19, 22, 25, 26, 27, 29, 31, 33, 34, 36, 38, 39, 42, 44, 47, 52, 54, 55,
+        56, 62, 63, 64, 68, 69, 70, 81, 85, 92, 94, 97, 99, 100, 101, 102, 106, 110, 114, 115,
+        122, 129, 130, 131, 152, 153, 156, 157, 159, 160, 162, 163, 165, 169, 173, 181, 182,
+        184, 185, 186, 188, 189, 190, 191, 192, 194, 195, 196, 198, 199, 201, 202, 205, 208, 209,
+        221, 222, 224, 226, 227, 228, 229, 230, 231, 233, 242, 249, 256, 257, 258, 275, 277,
+        279, 281, 283, 285, 292, 293, 296, 311, 403, 404, 409, 411, 416, 423, 426, 433, 438,
+        439, 441, 442, 443, 444, 446, 452, 461, 463, 466
+    ],
+    "ELIANA CATARINA BALOK CHAGAS": [  # Leste (demais cidades)
+        7, 45, 46, 57, 82, 96, 132, 143, 145, 187, 210, 225, 239, 245, 263, 294, 298, 415, 430
+    ],
+}
+
+# Transferencia de Debitos para outra Ligacao nao tem codigo conhecido na
+# extracao: e reconhecida pelo nome (ver codigos_roteamento).
+COD_TRANSFERENCIA = "TRANSFERENCIA_DEBITOS"
+
+DIVISAO_TIPOS = {
+    "106009": AMANDA,              # Retificacao de Fatura - Vazamento
+    "206006": KEVIN,               # Retificacao de Fatura - Disp Esgoto
+    "106004": KEVIN,               # Cancelamento Fatura - Cobranca Indevida
+    "106003": RECRUTA,             # Verificacao de Consumo - Faturamento
+    "148001": RECRUTA,             # Vistoria de Imovel - Verificacao Consumo
+    "112001": CLEVER,              # Devolucao de Valores - Ligacao
+    "206004": CLEVER,              # Cancelamento Fatura - Chamados Service Now
+    "206009": CLEVER,              # Retificacao de Fatura - Afericao HD
+    COD_TRANSFERENCIA: CLEVER,     # Transferencia de Debitos para outra Ligacao
+    "306006": ALEXANDRE,           # Retificacao de Fatura - Grandes Clientes
+    "116001": ALEXANDRE,           # Repasse de Leitura - Grandes Clientes
+    "106008": ZONAS_ERRO_LEITURA,  # Retificacao de Fatura - Erro de Leitura
+    "106006": ZONAS_RETIFICACAO,   # Retificacao de Fatura (geral)
+}
+
+# Garantia de que toda OS dos tipos divididos por zona tem dono. Se a zona da
+# OS nao esta nas listas acima (cidade nova, fora da planilha), vale a regional
+# da cidade (ZONA_REGIONAL) e o responsavel por ela. Se nem a regional e
+# conhecida, a OS vai para o RESPONSAVEL_SEM_REGIONAL.
+DIVISAO_POR_REGIONAL = {
+    "106008": {  # Erro de Leitura
+        "LESTE": "MAYARA AMARAL DORNELLES", "OESTE": "MAYARA AMARAL DORNELLES",
+        "CENTRAL": "THAUANE REBELLO GARIN", "NORTE": "THAUANE REBELLO GARIN",
+        "SUL": "THAUANE REBELLO GARIN",
+    },
+    "106006": {  # Retificacao de Fatura (geral)
+        "NORTE": "PEDRO ARTHUR ALVES DE FREITAS", "CENTRAL": "PEDRO ARTHUR ALVES DE FREITAS",
+        "SUL": "HELLEN SCHIMIDT DIAS", "OESTE": "HELLEN SCHIMIDT DIAS",
+        "LESTE": "ELIANA CATARINA BALOK CHAGAS",
+    },
+}
+RESPONSAVEL_SEM_REGIONAL = "PEDRO ARTHUR ALVES DE FREITAS"
+
+# Tipos que saem do HOP ao carregar a extracao: ninguem faz, nem aparecem
+# na visao Todos. 306004 Comunicado Alto Consumo.
+CODIGOS_FORA_DO_HOP = {"306004"}
+
+# Colaboradores do HOP (filtro, ausencias) e as cidades de cada um (uniao das
+# zonas dos tipos divididos por zona; quem so tem fila estadual fica com []).
+COLABORADORES_ZONAS = {}
+for _regra in DIVISAO_TIPOS.values():
+    for _nome, _zonas in (_regra.items() if isinstance(_regra, dict) else [(_regra, [])]):
+        COLABORADORES_ZONAS[_nome] = sorted(set(COLABORADORES_ZONAS.get(_nome, [])) | set(_zonas))
+COLABORADORES_ZONAS = dict(sorted(COLABORADORES_ZONAS.items()))
 
 # Login de encerramento (coluna "Usuario Encerramento") de cada colaborador da
 # distribuicao. Na aba de Encerradas, usuarios fora desta lista (de outras
@@ -334,29 +438,19 @@ EQUIPE_LOGINS = {
     "KEVIN SANSONOVICK MELLO": "KEVIN.COLOMBY",
     "MAYARA AMARAL DORNELLES": "MAYARA.DORNELLES",
     "PEDRO ARTHUR ALVES DE FREITAS": "PEDRO.FFREITAS",
-    "PRISCILA DA SILVA LIMA": "PRISCILA.LIMA",
     "THAUANE REBELLO GARIN": "THAUNE.GARIN",  # login como informado (Thaune.Garin)
 }
 
-# Tipos de servico com dono exclusivo, independentemente da zona da OS.
-# 112001 Devolucao de Valores - Ligacao e 206004 Cancelamento Fatura - Chamados
-# Service Now: so do Clever, no estado todo (eram da Eliana ate 18/11/2026).
-CODIGOS_EXCLUSIVOS = {
-    "112001": "CLEVER FANFA SARMENTO JUNIOR",
-    "206004": "CLEVER FANFA SARMENTO JUNIOR",
-    "306006": "ALEXANDRE PEDROSO LOPES",
-}
-
-# Tipos que so aparecem para o dono (CODIGOS_EXCLUSIVOS): ficam fora da visao
+# Tipos que so aparecem para o dono (DIVISAO_TIPOS): ficam fora da visao
 # "Todos" (cards, graficos, tabela, mapa e lista de tipos da sidebar).
 # 112001 Devolucao de Valores - Ligacao: so o Clever ve (desde 27/11/2026).
 CODIGOS_SO_DO_DONO = {"112001"}
 
-# Quem cuida de solicitacoes especificas (tipos exclusivos) e, por isso, NAO
-# entra no rateio quando a ausencia de alguem e redistribuida para todos.
+# NAO entram no rateio quando a ausencia de alguem e redistribuida para todos:
+# Alexandre (fila de Grandes Clientes) e o Recruta (coringa, sem pessoa definida).
 FORA_DA_REDISTRIBUICAO = {
-    "ALEXANDRE PEDROSO LOPES",
-    "ELIANA CATARINA BALOK CHAGAS",
+    ALEXANDRE,
+    RECRUTA,
 }
 
 # Opcao "BACKLOG" do filtro Tipo de Servico: agrupa os tipos que caem no
@@ -1432,7 +1526,7 @@ def detectar_coluna_codigo(df):
     """
     # 106008 (Erro de Leitura) e 206006 (Disp. Esgoto) sao tipos frequentes:
     # servem so para achar a coluna, sem regra de roteamento propria.
-    procurados = {"106008", "206006"} | set(CODIGOS_EXCLUSIVOS)
+    procurados = {c for c in DIVISAO_TIPOS if c.isdigit()}
     melhor, menos_unicos = None, None
     for col in df.columns:
         try:
@@ -1507,87 +1601,86 @@ def aplicar_status(df):
     return df
 
 
-def distribute_os(df):
-    """Distribui as OS por colaborador baseado na zona.
+def codigos_roteamento(df):
+    """Codigo do tipo de servico de cada OS, para a DIVISAO_TIPOS. A Transferencia
+    de Debitos (sem codigo conhecido) e reconhecida pelo nome."""
+    codigos, _col = serie_codigos(df)
+    codigos = codigos.copy()
+    if "Tipo de Solicitação" in df.columns:
+        nome = df["Tipo de Solicitação"].map(norm_tipo)
+        codigos[nome.str.contains("transferencia de debito", na=False)] = COD_TRANSFERENCIA
+    return codigos
 
-    Todos os tipos seguem a zona da ligacao, exceto os de dono exclusivo
-    (CODIGOS_EXCLUSIVOS), que saem antes do rateio.
-    """
+
+def zona_para_divisao(df):
+    """Zona de cada OS para achar o dono: a 'Zona Ligacao'; se vier vazia, a
+    zona dentro do 'Setor Comercial' (2o ao 4o digito, ex.: 1089... = zona 89)."""
+    zona = pd.to_numeric(df["Zona Ligacao"], errors="coerce") if "Zona Ligacao" in df.columns \
+        else pd.Series(float("nan"), index=df.index)
+    if "Setor Comercial" in df.columns and zona.isna().any():
+        setor = df["Setor Comercial"].astype(str).str.replace(r"\D", "", regex=True)
+        do_setor = pd.to_numeric(setor.where(setor.str.len() >= 4).str[1:4], errors="coerce")
+        zona = zona.fillna(do_setor)
+    return zona
+
+
+def dono_base(df):
+    """Responsavel de cada OS pela DIVISAO_TIPOS (tipo + zona), antes das
+    ausencias. Nos tipos divididos por zona, zona fora das listas usa a regional
+    da cidade (DIVISAO_POR_REGIONAL) e, sem regional, o RESPONSAVEL_SEM_REGIONAL.
+    None = tipo sem dono."""
+    codigos = codigos_roteamento(df)
+    zona = zona_para_divisao(df)
+    regional = zona.map(lambda z: ZONA_REGIONAL.get(int(z)) if pd.notna(z) else None)
+    dono = pd.Series(None, index=df.index, dtype="object")
+    for cod, regra in DIVISAO_TIPOS.items():
+        do_tipo = codigos == cod
+        if not do_tipo.any():
+            continue
+        if isinstance(regra, dict):  # dividido por zona
+            for colab, zonas in regra.items():
+                dono[do_tipo & zona.isin(zonas)] = colab
+            sem_dono = do_tipo & dono.isna()
+            if sem_dono.any():
+                por_regional = regional[sem_dono].map(DIVISAO_POR_REGIONAL.get(cod, {}))
+                dono[sem_dono] = por_regional.fillna(RESPONSAVEL_SEM_REGIONAL)
+        else:  # fila estadual
+            dono[do_tipo] = regra
+    return dono
+
+
+def distribute_os(df):
+    """Distribui as OS por colaborador pela DIVISAO_TIPOS (tipo + zona) e
+    aplica as ausencias da Cobertura de Ausencias."""
     if not COLABORADORES_ZONAS:
-        st.warning("Nenhum colaborador cadastrado. Preencha o dicionario COLABORADORES_ZONAS no codigo.")
+        st.warning("Nenhum colaborador cadastrado. Preencha a DIVISAO_TIPOS no codigo.")
         return {}
 
     absence = load_absence_config()
-    active_collabs = {}
-    absent_collabs = {}
+    dono = dono_base(df)
+    ausentes = {c: absence[c] for c in COLABORADORES_ZONAS if c in absence}
+    active_collabs = [c for c in COLABORADORES_ZONAS if c not in ausentes]
 
-    for colab, zonas in COLABORADORES_ZONAS.items():
-        if colab in absence:
-            absent_collabs[colab] = {
-                "zonas": zonas,
-                "redirect_to": absence[colab].get("redirect_to"),
-                "distribute_all": absence[colab].get("distribute_all", False),
-                # Dias de tramite a redistribuir; vazio = todos os dias
-                "dias": set(absence[colab].get("dias") or []),
-                # Tipos de servico a redistribuir (filtro da sidebar); vazio = todos
-                "tipos": list(absence[colab].get("tipos") or []),
-            }
-            absent_collabs[colab]["parcial"] = bool(absent_collabs[colab]["dias"]
-                                                    or absent_collabs[colab]["tipos"])
-        else:
-            active_collabs[colab] = zonas
+    distribution = {c: df[dono == c] for c in active_collabs}
 
-    distribution = {colab: pd.DataFrame() for colab in active_collabs}
-    # Ausente so em alguns dias/tipos continua com as OS que nao sairam
-    for colab, info in absent_collabs.items():
-        if info["parcial"]:
-            distribution[colab] = pd.DataFrame()
-
-    # Tipos com dono exclusivo saem antes: nao entram no rateio por zona
-    codigos, _col = serie_codigos(df)
-    df_normal = df[~codigos.isin(CODIGOS_EXCLUSIVOS)]
-
-    for colab, zonas in active_collabs.items():
-        mask = df_normal["Zona Ligacao"].isin(zonas)
-        distribution[colab] = pd.concat([distribution[colab], df_normal[mask]])
-
-    # Dono unico por tipo, no estado todo (ex.: devolucao de valores -> Clever)
-    for cod, dono in CODIGOS_EXCLUSIVOS.items():
-        recorte = df[codigos == cod]
-        if recorte.empty:
-            continue
-        if dono in active_collabs:
-            distribution[dono] = pd.concat([distribution[dono], recorte])
-            continue
-        info = absent_collabs.get(dono, {})
-        sai = _nos_dias(recorte, info.get("dias")) & _dos_tipos(recorte, info.get("tipos"))
-        if dono in distribution:  # ausente so em alguns dias/tipos: fica com o resto
-            distribution[dono] = pd.concat([distribution[dono], recorte[~sai]])
-        alvo = info.get("redirect_to")
-        if alvo not in active_collabs:
-            alvo = next(iter(active_collabs), None)
-        if alvo is not None:
-            distribution[alvo] = pd.concat([distribution[alvo], recorte[sai]])
-
-    for colab, info in absent_collabs.items():
-        zonas_ausente = info["zonas"]
-        os_zonas = df_normal[df_normal["Zona Ligacao"].isin(zonas_ausente)]
-        sai = _nos_dias(os_zonas, info["dias"]) & _dos_tipos(os_zonas, info["tipos"])
-        os_ausente = os_zonas[sai]
-        if info["parcial"]:
-            distribution[colab] = pd.concat([distribution[colab], os_zonas[~sai]])
-
+    for colab, cfg in ausentes.items():
+        dias = set(cfg.get("dias") or [])     # dias de tramite; vazio = todos
+        tipos = list(cfg.get("tipos") or [])  # tipos de servico; vazio = todos
+        parcial = bool(dias or tipos)
+        meus = df[dono == colab]
+        sai = _nos_dias(meus, dias) & _dos_tipos(meus, tipos)
+        if parcial:  # ausente so em alguns dias/tipos: fica com o resto
+            distribution[colab] = meus[~sai]
+        os_ausente = meus[sai]
         if os_ausente.empty:
             continue
-
-        if info.get("redirect_to") and info["redirect_to"] in active_collabs:
-            target = info["redirect_to"]
-            distribution[target] = pd.concat([distribution[target], os_ausente])
-        elif info.get("distribute_all"):
-            active_list = [c for c in active_collabs
-                           if c not in FORA_DA_REDISTRIBUICAO]
+        alvo = cfg.get("redirect_to")
+        if alvo and alvo in active_collabs:
+            distribution[alvo] = pd.concat([distribution[alvo], os_ausente])
+        elif cfg.get("distribute_all"):
+            active_list = [c for c in active_collabs if c not in FORA_DA_REDISTRIBUICAO]
             if not active_list:  # ninguem elegivel: nao perde as OS
-                active_list = list(active_collabs.keys())
+                active_list = list(active_collabs)
             if active_list:
                 # Reparte uma vez so: cada OS fica com o mesmo dono nas
                 # proximas extracoes (evita duas pessoas na mesma OS)
@@ -2450,7 +2543,7 @@ ZONA_REGIONAL = {
     169: "SUL", 170: "NORTE", 171: "NORTE", 173: "OESTE", 174: "CENTRAL", 175: "NORTE",
     176: "NORTE", 177: "CENTRAL", 178: "CENTRAL", 179: "CENTRAL", 180: "CENTRAL", 181: "SUL",
     182: "OESTE", 184: "SUL", 185: "OESTE", 186: "OESTE", 187: "LESTE", 188: "OESTE",
-    189: "OESTE", 190: "OESTE", 191: "OESTE", 192: "OESTE", 193: "NORTE", 195: "SUL",
+    189: "OESTE", 190: "OESTE", 191: "OESTE", 192: "OESTE", 193: "NORTE", 194: "OESTE", 195: "SUL",
     196: "SUL", 197: "NORTE", 198: "SUL", 199: "OESTE", 200: "NORTE", 201: "OESTE",
     202: "OESTE", 204: "CENTRAL", 205: "SUL", 206: "CENTRAL", 207: "NORTE", 208: "OESTE",
     209: "SUL", 210: "LESTE", 211: "NORTE", 212: "NORTE", 213: "CENTRAL", 214: "NORTE",
@@ -2693,6 +2786,10 @@ def carregar_extracao(uploaded_file):
         df, df_enc, col_enc = separar_abertas_encerradas(df_raw)
         # Repasse/Verificacao/Vistoria so entram depois de executadas em campo
         df, qtd_sem_ocorrencia, tem_col_ocorrencia = ocultar_sem_ocorrencia(df)
+        # Tipos fora do HOP (ex.: Comunicado Alto Consumo): ninguem faz
+        df = df[~codigos_roteamento(df).isin(CODIGOS_FORA_DO_HOP)]
+        if df_enc is not None and not df_enc.empty:
+            df_enc = df_enc[~codigos_roteamento(df_enc).isin(CODIGOS_FORA_DO_HOP)]
         df["Data Tramite"] = pd.to_datetime(df["Data Tramite"], errors="coerce")
         df["Data Pedido"] = pd.to_datetime(df["Data Pedido"], errors="coerce")
         df = aplicar_status(df)
@@ -3955,10 +4052,7 @@ if st.session_state.is_admin:
                 # Vazio = todos os dias. Os dias nao escolhidos ficam com ele.
                 # Segue o filtro Tipo de Servico da sidebar: so as OS desses
                 # tipos aparecem aqui e so elas sao redistribuidas.
-                codigos_df, _ = serie_codigos(df)
-                exclusivos_aus = [c for c, d in CODIGOS_EXCLUSIVOS.items() if d == absent_colab]
-                do_ausente = (df["Zona Ligacao"].isin(zonas_do_colaborador(absent_colab))
-                              | codigos_df.isin(exclusivos_aus)) & _dos_tipos(df, selected_tipos)
+                do_ausente = (dono_base(df) == absent_colab) & _dos_tipos(df, selected_tipos)
                 qtd_por_dia = (df.loc[do_ausente, "Data Tramite"].dropna().dt.date
                                .value_counts().sort_index())
                 dias_escolhidos = st.multiselect(
