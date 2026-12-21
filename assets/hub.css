@@ -880,13 +880,13 @@ div[data-testid="stMainBlockContainer"]:has(.st-key-hub-topo) { padding-top: 0 !
 /* (o sticky vai na "caixa" que o Streamlit poe em volta da faixa) */
 [data-testid="stLayoutWrapper"]:has(> .st-key-hub-topo) {
     position: sticky;
-    top: var(--hub-fixo-topo, -66px);
+    top: var(--hub-fixo-topo, -77px);
     z-index: 990;
 }
 .st-key-hub-abas [data-testid="stTabs"]:not([data-testid="stTabPanel"] [data-testid="stTabs"]) > div > [role="tablist"],
 .st-key-hub-abas [role="tablist"]:not([data-testid="stTabPanel"] [role="tablist"]) {
     position: sticky;
-    top: var(--hub-fixo-abas, 116px);
+    top: var(--hub-fixo-abas, 106px);
     z-index: 991;
 }
 /* A barra transparente do Streamlit (60px no topo) fica por cima dos filtros
