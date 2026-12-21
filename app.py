@@ -300,7 +300,7 @@ _FILTROS_JS = """
 (function () {
   if (window.__hubFiltrosFixos) return;
   window.__hubFiltrosFixos = true;
-  var FOLGA = 10;  // espaco entre o topo da tela e a caixa de filtros
+  var FOLGA = 0;  // a parte presa comeca exatamente na linha da caixa de filtros
   function ajustar() {
     var topo = document.querySelector('.st-key-hub-topo');
     var filtros = topo && topo.querySelector('.st-key-hub-filtros');
