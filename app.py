@@ -293,9 +293,41 @@ _TRAMITE_JS = """
   setInterval(ligar, 800);
 })();
 """
+# Filtros congelados no topo (ver hub.css): mede quanto da faixa azul sobe
+# antes da caixa de filtros encostar no topo, e onde as abas do admin param.
+# A altura da marca muda com a largura da tela, por isso e medida aqui.
+_FILTROS_JS = """
+(function () {
+  if (window.__hubFiltrosFixos) return;
+  window.__hubFiltrosFixos = true;
+  var FOLGA = 10;  // espaco entre o topo da tela e a caixa de filtros
+  function ajustar() {
+    var topo = document.querySelector('.st-key-hub-topo');
+    var filtros = topo && topo.querySelector('.st-key-hub-filtros');
+    if (!filtros) return;
+    var caixa = topo.parentElement;
+    var abas = Array.prototype.find.call(
+      document.querySelectorAll('.st-key-hub-abas [role="tablist"]'),
+      function (a) { return !a.closest('[data-testid="stTabPanel"]'); });
+    // mede tudo no lugar natural (sem o sticky, por um instante, sem piscar):
+    // medido ja congelado, um valor errado ficaria preso
+    var soltos = abas ? [caixa, abas] : [caixa];
+    soltos.forEach(function (el) { el.style.position = 'static'; });
+    var rc = caixa.getBoundingClientRect(), rf = filtros.getBoundingClientRect();
+    var ra = abas ? abas.getBoundingClientRect() : null;
+    soltos.forEach(function (el) { el.style.position = ''; });
+    var raiz = document.documentElement.style;
+    var t = -Math.round(rf.top - rc.top - FOLGA);
+    raiz.setProperty('--hub-fixo-topo', t + 'px');
+    if (ra) raiz.setProperty('--hub-fixo-abas', Math.round(t + ra.top - rc.top) + 'px');
+  }
+  setInterval(ajustar, 800);
+  window.addEventListener('resize', ajustar);
+})();
+"""
 JS_OK = True
 try:
-    st.html(f'<span class="hub-js-anchor"></span><script>{_HUB_NAV_JS}\n{_SCAE_JS}\n{_TRAMITE_JS}</script>',
+    st.html(f'<span class="hub-js-anchor"></span><script>{_HUB_NAV_JS}\n{_SCAE_JS}\n{_TRAMITE_JS}\n{_FILTROS_JS}</script>',
             unsafe_allow_javascript=True)
 except TypeError:
     JS_OK = False  # Streamlit antigo sem JS no st.html: a aba ativa segue pintada so pelo CSS
