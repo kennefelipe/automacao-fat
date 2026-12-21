@@ -589,6 +589,7 @@ TEMPOS_FILE = "tempos_os.json"
 ATRASO_INICIO_SEG = 5  # o tempo so comeca 5 s depois de clicar em Abrir SCAE
 MARGEM_RETORNO_MIN = 30  # OS Feita que segue aberta num relatorio carregado 30+ min depois = voltou
 TEMPO_SUSPEITO_SEG = 10  # Feito com menos que isso = tempo suspeito (fora das medias)
+TEMPO_MAXIMO_SEG = 40 * 60  # Feito com mais de 40 min = fora das medias (OS esquecida aberta)
 SCAE_CONSULTA = "https://scae.aegea.com.br/ords/corsan/r/aegea/gss101/consulta-cliente"
 SCAE_ITEM_LIGACAO = "P36_NUM_LIGACAO_PF"  # campo "ligacao" da tela Consulta Cliente
 
@@ -1812,6 +1813,31 @@ def render_kpi(icon, rotulo, valor, accent, unidade="", detalhe="", variante="ma
             f'<div class="hub-k__valor" title="{valor}">{valor}{unid}</div>{det}</div>')
 
 
+def tabela_tempos_html(res, campo, nome_col):
+    """Tabela da aba Tempos de Analise (por tipo ou por colaborador).
+
+    res: colunas [campo, OS, medio, min, max] em segundos. A barrinha embaixo do
+    tempo medio compara as linhas entre si (a mais demorada enche a barra)."""
+    maior = float(res["medio"].max() or 1)
+    linhas = []
+    for i, r in enumerate(res.itertuples(index=False)):
+        nome = str(getattr(r, campo))
+        larg = max(6.0, float(r.medio) / maior * 100) if maior else 0
+        linhas.append(
+            f'<tr style="--i:{i}">'
+            f'<td class="hub-tt__nome" title="{_esc(nome)}">{_esc(nome)}</td>'
+            f'<td class="hub-tt__os"><span>{fmt_int(r.OS)}</span></td>'
+            f'<td class="hub-tt__medio"><b>{fmt_duracao(r.medio)}</b>'
+            f'<i class="hub-tt__barra"><i style="width:{larg:.1f}%"></i></i></td>'
+            f'<td class="hub-tt__min">{fmt_duracao(r.min)}</td>'
+            f'<td class="hub-tt__max">{fmt_duracao(r.max)}</td></tr>'
+        )
+    return ('<div class="hub-tt-wrap"><table class="hub-tt"><thead><tr>'
+            f'<th>{_esc(nome_col)}</th><th>OS</th><th>Tempo médio</th>'
+            '<th>Mais rápida</th><th>Mais demorada</th></tr></thead>'
+            f'<tbody>{"".join(linhas)}</tbody></table></div>')
+
+
 def panel_header(titulo, icon, chip=None, variante=None, chip_accent=False):
     """Cabecalho de painel: icone + titulo a esquerda, chip de contexto a direita.
 
@@ -2533,6 +2559,15 @@ def limpar_filtros():
         del st.session_state[chave]
 
 
+# Filtros da tela (colaborador, tipo, cidade, regional, mapa, dias dos paineis
+# e da auditoria). O Sair apaga todos; os widgets voltam ao padrao.
+_CHAVES_FILTROS = (
+    "colab_select", "_colab_click_pending", "tipo_multiselect", "cidade_multiselect",
+    "regional_multiselect", "mapa_resp_foco", "vg_dias",
+    "enc_data_sel", "tempos_dia_hora", "filter_audit_action", "filter_audit_colab",
+)
+
+
 def sair_relatorio():
     """Botao 'Sair' da faixa: fecha o relatorio desta pessoa e volta para a
     tela inicial, onde ela envia a extracao nova. Apaga o relatorio salvo e
@@ -2547,6 +2582,12 @@ def sair_relatorio():
         del st.query_params["r"]
     for k in _CHAVES_RELATORIO:
         st.session_state[k] = None
+    # Tira tambem todos os filtros: o proximo relatorio abre do zero
+    for k in _CHAVES_FILTROS:
+        st.session_state.pop(k, None)
+    limpar_dia_clicado()
+    for chave in [k for k in st.session_state.keys() if str(k).startswith("chart_tramite_")]:
+        del st.session_state[chave]
     st.session_state.pop("_carregando_desde", None)
     liberar_memoria(forcar=True)
 
@@ -3992,159 +4033,234 @@ if st.session_state.is_admin:
     # Tab: Tempos de Analise (botoes Abrir SCAE / Feito da fila)
     # -----------------------------------------------------------------------
     with tab_tempos:
-        st.markdown(panel_header("Tempos de Análise", "alarm", variante="tab"),
-                    unsafe_allow_html=True)
-        st.caption("Tempo entre o clique em Abrir SCAE e o clique em Feito, por OS. "
-                   "Os registros somem quando o app reinicia (commit ou app dormindo): "
-                   "baixe o Excel no fim do dia e salve na pasta do OneDrive.")
         df_t = pd.DataFrame(load_tempos())
+        # Desde quando ha dados: o horario mais antigo gravado (inicio ou fim).
+        # O arquivo zera quando o app reinicia, entao isso mostra o periodo
+        # que os numeros abaixo cobrem.
+        chip_periodo = None
         if not df_t.empty:
-            # Desde quando ha dados: o horario mais antigo gravado (inicio ou fim).
-            # O arquivo zera quando o app reinicia, entao isso mostra o periodo
-            # que os numeros abaixo cobrem.
             horarios_t = pd.concat([
                 pd.to_datetime(df_t[c], errors="coerce") for c in ("inicio", "fim", "aguardando_desde")
                 if c in df_t.columns
             ]).dropna()
             if not horarios_t.empty:
-                st.markdown(
-                    '<span class="hub-chip hub-chip--accent"><span class="hub-chip__dot"></span>'
-                    f'Dados gravados desde {horarios_t.min().strftime("%d/%m/%Y às %H:%M")}'
-                    f' · último registro {horarios_t.max().strftime("%d/%m/%Y às %H:%M")}</span>',
-                    unsafe_allow_html=True,
-                )
+                chip_periodo = (f'Dados desde {horarios_t.min().strftime("%d/%m às %H:%M")}'
+                                f' · último {horarios_t.max().strftime("%d/%m às %H:%M")}')
+        st.markdown(panel_header("Tempos de Análise", "alarm", chip_periodo, variante="tab",
+                                 chip_accent=True), unsafe_allow_html=True)
+
         if df_t.empty:
+            st.caption("Tempo entre o clique em Abrir SCAE e o clique em Feito, por OS. "
+                       "Os registros somem quando o app reinicia (commit ou app dormindo): "
+                       "baixe o Excel no fim do dia e salve na pasta do OneDrive.")
             st.info("Nenhuma análise registrada ainda.")
         else:
             if "duracao_seg" not in df_t.columns:
                 df_t["duracao_seg"] = None
             df_t["_status"] = [status_registro(r) for r in df_t.to_dict("records")]
+            # Dia de cada registro: o do clique em Feito/encerramento (fim); sem fim
+            # (em andamento / aguardando), o dia em que a analise comecou.
+            _dia_reg = pd.to_datetime(df_t["fim"], errors="coerce") if "fim" in df_t else pd.Series(pd.NaT, index=df_t.index)
+            for _c in ("aguardando_desde", "inicio"):
+                if _c in df_t.columns:
+                    _dia_reg = _dia_reg.fillna(pd.to_datetime(df_t[_c], errors="coerce"))
+            df_t["_dia"] = _dia_reg.dt.date
+            dias_t = sorted(df_t["_dia"].dropna().unique(), reverse=True)
+
+            # Linha de cima: explicacao a esquerda, dia a direita. O dia escolhido
+            # filtra a aba inteira (cards, grafico por hora, tabelas e registros).
+            col_txt_t, col_dia_t = st.columns([2.6, 1], vertical_alignment="center")
+            with col_txt_t:
+                st.caption("Tempo entre o clique em Abrir SCAE e o clique em Feito, por OS. "
+                           "Os registros somem quando o app reinicia (commit ou app dormindo): "
+                           "baixe o Excel no fim do dia e salve na pasta do OneDrive.")
+            dia_hora = None
+            if dias_t:
+                if st.session_state.get("tempos_dia_hora") not in dias_t:
+                    st.session_state["tempos_dia_hora"] = dias_t[0]
+                with col_dia_t:
+                    dia_hora = st.selectbox(
+                        "Dia", dias_t, format_func=lambda d: d.strftime("%d/%m/%Y"),
+                        key="tempos_dia_hora", label_visibility="collapsed",
+                    )
+            df_dia_t = df_t[df_t["_dia"] == dia_hora] if dia_hora is not None else df_t
+            dia_txt = dia_hora.strftime("%d/%m/%Y") if dia_hora is not None else "todos os dias"
+
             # Tempo vale so para as Feitas (inclui a 1a analise das que
             # ficaram aguardando retorno); "Encerrado por outro" nao conta tempo
-            todas_feitas = df_t[(df_t["_status"] == "feito") & df_t["duracao_seg"].notna()].copy()
+            todas_feitas = df_dia_t[(df_dia_t["_status"] == "feito") & df_dia_t["duracao_seg"].notna()].copy()
             todas_feitas["duracao_seg"] = todas_feitas["duracao_seg"].astype(float)
             # Tempo suspeito: Feito com menos de 10 s (provavel Abrir SCAE clicado so
             # no fim da analise). Fica fora das medias para nao distorcer.
             suspeitas_t = todas_feitas[todas_feitas["duracao_seg"] < TEMPO_SUSPEITO_SEG]
-            feitas_t = todas_feitas[todas_feitas["duracao_seg"] >= TEMPO_SUSPEITO_SEG]
-            c1, c2, c3, c4, c5, c6 = st.columns(6)
-            c1.metric("OS feitas", fmt_int(len(todas_feitas)))
-            c2.metric("Em andamento", fmt_int(int((df_t["_status"] == "andamento").sum())))
-            c3.metric("Aguardando retorno", fmt_int(int((df_t["_status"] == "aguardando").sum())))
-            c4.metric("Encerradas por outro", fmt_int(int((df_t["_status"] == "outro").sum())))
-            c5.metric(f"Tempo suspeito (<{TEMPO_SUSPEITO_SEG}s)", fmt_int(len(suspeitas_t)),
-                      help="Feito com menos de 10 segundos: provavelmente o Abrir SCAE foi clicado "
-                           "só no fim da análise. Não entra nas médias.")
-            c6.metric("Tempo mediano por OS",
-                      fmt_duracao(feitas_t["duracao_seg"].median()) if len(feitas_t) else "-")
-            if len(suspeitas_t):
-                st.caption(f"{len(suspeitas_t)} análise(s) com tempo suspeito (menos de "
-                           f"{TEMPO_SUSPEITO_SEG}s) ficaram fora das médias abaixo.")
+            # Mais de 40 min: OS esquecida aberta. Conta em "OS feitas", mas fica fora
+            # dos tempos para nao sujar o indicador.
+            longas_t = todas_feitas[todas_feitas["duracao_seg"] > TEMPO_MAXIMO_SEG]
+            feitas_t = todas_feitas[(todas_feitas["duracao_seg"] >= TEMPO_SUSPEITO_SEG)
+                                    & (todas_feitas["duracao_seg"] <= TEMPO_MAXIMO_SEG)]
+
+            # Cards no mesmo padrao do Acompanhamento
+            n_andamento = int((df_dia_t["_status"] == "andamento").sum())
+            n_aguardando = int((df_dia_t["_status"] == "aguardando").sum())
+            n_outro = int((df_dia_t["_status"] == "outro").sum())
+            # Mediana em duas partes: numero grande + unidade pequena (cabe no card)
+            if len(feitas_t):
+                med_txt = fmt_duracao(feitas_t["duracao_seg"].median())
+                med_val, _, med_unid = med_txt.partition("min")
+                med_unid = ("min" + med_unid) if med_unid or med_txt.endswith("min") else ""
+                if not med_unid:  # "45s" ou "1h 05min"
+                    med_val, med_unid = med_txt, ""
+            else:
+                med_val, med_unid = "-", ""
+            k1, k2, k3, k4, k5, k6 = st.columns([1.1, 1.1, 1, 1, 1, 1])
+            with k1:
+                st.markdown(render_kpi(
+                    "check", "OS feitas", fmt_int(len(todas_feitas)), "teal",
+                    detalhe=(f"{len(longas_t)} acima de {TEMPO_MAXIMO_SEG // 60}min"
+                             if len(longas_t) else f"em {dia_hora.strftime('%d/%m')}" if dia_hora else ""),
+                ), unsafe_allow_html=True)
+            with k2:
+                st.markdown(render_kpi(
+                    "alarm", "Mediana", med_val, "navy", unidade=med_unid,
+                    detalhe=f"{fmt_int(len(feitas_t))} OS no cálculo",
+                ), unsafe_allow_html=True)
+            with k3:
+                st.markdown(render_kpi(
+                    "activity", "Andamento", fmt_int(n_andamento), "slate",
+                    detalhe="sem Feito", variante="mini",
+                ), unsafe_allow_html=True)
+            with k4:
+                st.markdown(render_kpi(
+                    "history", "Aguardando", fmt_int(n_aguardando), "orange",
+                    detalhe="retorno", variante="mini",
+                ), unsafe_allow_html=True)
+            with k5:
+                st.markdown(render_kpi(
+                    "users", "Por outro", fmt_int(n_outro), "navy",
+                    detalhe="sem tempo", variante="mini",
+                ), unsafe_allow_html=True)
+            with k6:
+                st.markdown(render_kpi(
+                    "shield", "Suspeito", fmt_int(len(suspeitas_t)), "red",
+                    detalhe=f"menos de {TEMPO_SUSPEITO_SEG}s", variante="mini",
+                ), unsafe_allow_html=True)
+            if len(suspeitas_t) or len(longas_t):
+                partes = []
+                if len(suspeitas_t):
+                    partes.append(f"{len(suspeitas_t)} com tempo suspeito (menos de {TEMPO_SUSPEITO_SEG}s)")
+                if len(longas_t):
+                    partes.append(f"{len(longas_t)} com mais de {TEMPO_MAXIMO_SEG // 60} minutos")
+                st.caption("Fora dos tempos: " + " e ".join(partes)
+                           + ". Continuam contando em OS feitas.")
 
             # OS encerradas por hora (08:00 as 18:00): Feito + Encerrado por outro,
-            # pela hora do clique (fim). Um dia por vez (o mais recente ja vem marcado).
-            enc_t = df_t[df_t["_status"].isin(["feito", "outro"])].copy()
+            # pela hora do clique (fim), no dia escolhido acima.
+            enc_t = df_dia_t[df_dia_t["_status"].isin(["feito", "outro"])].copy()
             enc_t["_fim"] = pd.to_datetime(enc_t["fim"], errors="coerce") if "fim" in enc_t else pd.NaT
-            enc_t = enc_t.dropna(subset=["_fim"])
-            st.markdown('<p class="hub-label">OS encerradas por hora</p>', unsafe_allow_html=True)
-            if enc_t.empty:
-                st.info("Nenhuma OS encerrada ainda.")
-            else:
-                dias_enc = sorted(enc_t["_fim"].dt.date.unique(), reverse=True)
-                dia_hora = st.selectbox(
-                    "Dia", dias_enc, format_func=lambda d: d.strftime("%d/%m/%Y"),
-                    key="tempos_dia_hora", label_visibility="collapsed",
-                )
-                do_dia = enc_t[enc_t["_fim"].dt.date == dia_hora]
-                horas = list(range(8, 18))  # 08:00-09:00 ... 17:00-18:00
-                por_hora = do_dia["_fim"].dt.hour.value_counts()
-                feitas_h = do_dia[do_dia["_status"] == "feito"]["_fim"].dt.hour.value_counts()
-                outro_h = do_dia[do_dia["_status"] == "outro"]["_fim"].dt.hour.value_counts()
-                qtd_h = [int(por_hora.get(h, 0)) for h in horas]
-                fig_h = go.Figure(go.Bar(
-                    x=[f"{h:02d}:00" for h in horas],
-                    y=qtd_h,
-                    text=[q if q else "" for q in qtd_h],
-                    textposition="outside",
-                    textfont=dict(color="#16203F", size=12),
-                    marker=dict(color="#35B9A6", cornerradius=6),
-                    customdata=[[f"{h:02d}:00", f"{h + 1:02d}:00", int(feitas_h.get(h, 0)),
-                                 int(outro_h.get(h, 0))] for h in horas],
-                    hovertemplate=("<b>%{customdata[0]} às %{customdata[1]}</b><br>"
-                                   "%{y} OS encerradas<br>Feito: %{customdata[2]}"
-                                   " · Encerrado por outro: %{customdata[3]}<extra></extra>"),
-                ))
-                estilo_grafico(
-                    fig_h,
-                    margin=dict(l=0, r=0, t=24, b=0),
-                    height=280,
-                    bargap=0.25,
-                    xaxis=dict(color="rgba(22, 32, 63, 0.55)", showgrid=False, showline=False,
-                               fixedrange=True,
-                               # Cor fixa: nao depende do tema do Streamlit
-                               tickfont=dict(size=12, color="#55618A")),
-                    yaxis=dict(showticklabels=False, showgrid=True, zeroline=False,
-                               gridcolor="rgba(22, 32, 63, 0.06)", griddash="dot",
-                               range=[0, max(qtd_h + [1]) * 1.25], fixedrange=True),
-                )
-                st.plotly_chart(fig_h, use_container_width=True, config={"displayModeBar": False},
-                                key="graf_tempos_hora")
-                fora = len(do_dia) - sum(qtd_h)
-                st.caption(f"{sum(qtd_h)} OS encerradas entre 08:00 e 18:00 em "
-                           f"{dia_hora.strftime('%d/%m/%Y')}"
-                           + (f" ({fora} fora desse horário)." if fora else "."))
+            do_dia = enc_t.dropna(subset=["_fim"])
+            horas = list(range(8, 18))  # 08:00-09:00 ... 17:00-18:00
+            por_hora = do_dia["_fim"].dt.hour.value_counts()
+            qtd_h = [int(por_hora.get(h, 0)) for h in horas]
+            with st.container(key="hub-panel-tempos-hora"):
+                st.markdown(panel_header("OS encerradas por hora", "activity",
+                                         f"{fmt_int(sum(qtd_h))} OS · {dia_txt}"),
+                            unsafe_allow_html=True)
+                if do_dia.empty:
+                    st.info("Nenhuma OS encerrada neste dia.")
+                else:
+                    feitas_h = do_dia[do_dia["_status"] == "feito"]["_fim"].dt.hour.value_counts()
+                    outro_h = do_dia[do_dia["_status"] == "outro"]["_fim"].dt.hour.value_counts()
+                    fig_h = go.Figure(go.Bar(
+                        x=[f"{h:02d}:00" for h in horas],
+                        y=qtd_h,
+                        text=[q if q else "" for q in qtd_h],
+                        textposition="outside",
+                        textfont=dict(color="#16203F", size=12),
+                        marker=dict(color="#35B9A6", cornerradius=6),
+                        customdata=[[f"{h:02d}:00", f"{h + 1:02d}:00", int(feitas_h.get(h, 0)),
+                                     int(outro_h.get(h, 0))] for h in horas],
+                        hovertemplate=("<b>%{customdata[0]} às %{customdata[1]}</b><br>"
+                                       "%{y} OS encerradas<br>Feito: %{customdata[2]}"
+                                       " · Encerrado por outro: %{customdata[3]}<extra></extra>"),
+                    ))
+                    estilo_grafico(
+                        fig_h,
+                        margin=dict(l=0, r=0, t=24, b=0),
+                        height=260,
+                        bargap=0.25,
+                        xaxis=dict(color="rgba(22, 32, 63, 0.55)", showgrid=False, showline=False,
+                                   fixedrange=True,
+                                   # Cor fixa: nao depende do tema do Streamlit
+                                   tickfont=dict(size=12, color="#55618A")),
+                        yaxis=dict(showticklabels=False, showgrid=True, zeroline=False,
+                                   gridcolor="rgba(22, 32, 63, 0.06)", griddash="dot",
+                                   range=[0, max(qtd_h + [1]) * 1.25], fixedrange=True),
+                    )
+                    st.plotly_chart(fig_h, use_container_width=True, config={"displayModeBar": False},
+                                    key="graf_tempos_hora")
+                    fora = len(do_dia) - sum(qtd_h)
+                    if fora:
+                        st.caption(f"{fora} OS encerradas fora do horário de 08:00 às 18:00.")
 
-            if len(feitas_t):
-                # Mediana: alguem que esqueceu a OS aberta nao distorce o numero
-                def _resumo(col):
-                    g = feitas_t.groupby(col)["duracao_seg"]
-                    r = pd.DataFrame({
-                        "OS": g.size(),
-                        "Tempo mediano": g.median().map(fmt_duracao),
-                        "Tempo médio": g.mean().map(fmt_duracao),
-                        "Mais rápida": g.min().map(fmt_duracao),
-                        "Mais demorada": g.max().map(fmt_duracao),
-                    })
-                    return r.sort_values("OS", ascending=False).reset_index()
+            # Tempo por tipo e por colaborador (mediana fica so no card de cima)
+            def _resumo(col):
+                g = feitas_t.groupby(col)["duracao_seg"]
+                r = pd.DataFrame({"OS": g.size(), "medio": g.mean(),
+                                  "min": g.min(), "max": g.max()})
+                return r.sort_values("OS", ascending=False).reset_index()
 
-                st.markdown('<p class="hub-label">Por tipo de solicitação</p>', unsafe_allow_html=True)
-                st.dataframe(_resumo("tipo").rename(columns={"tipo": "Tipo de Solicitação"}),
-                             use_container_width=True, hide_index=True)
-                st.markdown('<p class="hub-label">Por colaborador</p>', unsafe_allow_html=True)
-                st.dataframe(_resumo("colaborador").rename(columns={"colaborador": "Colaborador"}),
-                             use_container_width=True, hide_index=True)
+            for campo, titulo, icone, rotulo, nome_col in (
+                ("tipo", "Por tipo de solicitação", "layers", "tipos", "Tipo de Solicitação"),
+                ("colaborador", "Por colaborador", "users", "colaboradores", "Colaborador"),
+            ):
+                res = _resumo(campo) if len(feitas_t) else pd.DataFrame()
+                with st.container(key=f"hub-panel-tempos-{campo}"):
+                    st.markdown(panel_header(titulo, icone, f"{len(res)} {rotulo} · {dia_txt}"),
+                                unsafe_allow_html=True)
+                    if res.empty:
+                        st.info("Nenhuma OS feita com tempo válido neste dia.")
+                    else:
+                        st.markdown(tabela_tempos_html(res, campo, nome_col), unsafe_allow_html=True)
 
-            st.markdown('<p class="hub-label">Registros</p>', unsafe_allow_html=True)
+            # Registros do dia (o Excel baixa todos os dias: e o backup)
             nomes_status = {"andamento": "Em andamento", "aguardando": "Aguardando retorno",
                             "feito": "Feito", "outro": "Encerrado por outro colaborador"}
-            registros_t = df_t.assign(Status=df_t["_status"].map(nomes_status)).drop(
-                columns=["_status", "status", "aguardando_desde"], errors="ignore").rename(columns={
-                "colaborador": "Colaborador", "solicitacao": "Nº da Solicitação",
-                "ligacao": "Nº Ligação", "tipo": "Tipo de Solicitação", "cidade": "Cidade",
-                "data_tramite": "Data Trâmite", "inicio": "Início", "fim": "Fim",
-                "duracao_seg": "Duração (s)",
-            })
-            registros_t["Duração"] = registros_t["Duração (s)"].map(
-                lambda v: fmt_duracao(v) if pd.notna(v) else "-")
-            registros_t["Tempo suspeito"] = [
-                "Sim" if (stt == "Feito" and pd.notna(v) and float(v) < TEMPO_SUSPEITO_SEG) else ""
-                for stt, v in zip(registros_t["Status"], registros_t["Duração (s)"])
-            ]
-            registros_t = registros_t.sort_values("Início", ascending=False, na_position="last")
-            st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
 
-            def _excel_tempos(d=registros_t):
-                buf_t = BytesIO()
-                d.to_excel(buf_t, index=False)
-                return buf_t.getvalue()
-            st.download_button(
-                "Baixar tempos (Excel)",
-                data=dados_download(_excel_tempos),
-                file_name=f"tempos_analise_{datetime.now(BR_TZ).strftime('%Y%m%d_%H%M')}.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                key="btn_baixar_tempos",
-                use_container_width=True,
-            )
+            def _montar_registros(base):
+                reg = base.assign(Status=base["_status"].map(nomes_status)).drop(
+                    columns=["_status", "_dia", "status", "aguardando_desde"], errors="ignore").rename(columns={
+                    "colaborador": "Colaborador", "solicitacao": "Nº da Solicitação",
+                    "ligacao": "Nº Ligação", "tipo": "Tipo de Solicitação", "cidade": "Cidade",
+                    "data_tramite": "Data Trâmite", "inicio": "Início", "fim": "Fim",
+                    "duracao_seg": "Duração (s)",
+                })
+                reg["Duração"] = reg["Duração (s)"].map(
+                    lambda v: fmt_duracao(v) if pd.notna(v) else "-")
+                reg["Tempo suspeito"] = [
+                    "Sim" if (stt == "Feito" and pd.notna(v) and float(v) < TEMPO_SUSPEITO_SEG) else ""
+                    for stt, v in zip(reg["Status"], reg["Duração (s)"])
+                ]
+                return reg.sort_values("Início", ascending=False, na_position="last")
+
+            registros_t = _montar_registros(df_dia_t)
+            with st.container(key="hub-panel-tempos-registros"):
+                st.markdown(panel_header("Registros", "table",
+                                         f"{fmt_int(len(registros_t))} registros · {dia_txt}"),
+                            unsafe_allow_html=True)
+                st.dataframe(registros_t, use_container_width=True, hide_index=True, height=320)
+
+                def _excel_tempos(d=df_t):
+                    buf_t = BytesIO()
+                    _montar_registros(d).to_excel(buf_t, index=False)
+                    return buf_t.getvalue()
+                st.download_button(
+                    "Baixar tempos (Excel)",
+                    data=dados_download(_excel_tempos),
+                    file_name=f"tempos_analise_{datetime.now(BR_TZ).strftime('%Y%m%d_%H%M')}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    key="btn_baixar_tempos",
+                    use_container_width=True,
+                )
 
     with tab_audit:
         st.markdown(panel_header("Auditoria", "history", variante="tab"),
