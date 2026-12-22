@@ -2804,10 +2804,9 @@ def filtrar_tipo_pelo_grafico(tipo):
 TEMPO_MIN_CARREGANDO = 1.2  # segundos minimos na tela, para nao so "piscar"
 
 
-def mostrar_tela_carregando():
+def mostrar_tela_carregando(espaco):
     """Cobre a tela com o aviso de carregamento. Devolve o espaco reservado,
     para a tela ser removida com .empty() quando a distribuicao terminar."""
-    espaco = st.empty()
     espaco.markdown(
         """
         <style>
@@ -3404,9 +3403,12 @@ if df is None:
 # Calculos principais
 # ---------------------------------------------------------------------------
 # Primeira carga: tela de carregamento ate o fim da pagina (removida no final)
+# O espaco existe sempre, mesmo vazio: se ele so aparecesse na primeira carga, a
+# pagina mudava de estrutura no clique seguinte e a aba aberta voltava para a primeira.
+_espaco_carregando = st.empty()
 tela_carregando = None
 if "_carregando_desde" in st.session_state:
-    tela_carregando = mostrar_tela_carregando()
+    tela_carregando = mostrar_tela_carregando(_espaco_carregando)
 
 distribution = distribute_os(df)
 
