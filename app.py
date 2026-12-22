@@ -359,21 +359,47 @@ ZONAS_ERRO_LEITURA = {
         229, 230, 231, 233, 239, 242, 245, 256, 257, 263, 272, 279, 293, 294, 296, 298, 409,
         411, 414, 415, 426, 430, 433, 438, 441, 442, 443, 452, 461
     ],
-    "THAUANE REBELLO GARIN": [  # Central + Norte + Sul
-        1, 2, 6, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24, 27, 28, 30, 32, 34,
-        35, 37, 38, 40, 41, 43, 44, 47, 48, 49, 50, 51, 53, 54, 56, 58, 59, 60, 61, 64, 65, 66,
-        67, 68, 69, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 83, 84, 85, 86, 87, 88, 89, 90,
-        91, 92, 93, 95, 98, 100, 103, 104, 105, 106, 107, 108, 109, 111, 113, 114, 116, 117,
-        118, 119, 120, 121, 123, 124, 125, 127, 128, 129, 131, 133, 135, 136, 137, 138, 139,
-        140, 141, 144, 146, 147, 148, 149, 150, 151, 152, 153, 154, 156, 157, 158, 161, 164,
-        165, 166, 167, 168, 169, 170, 171, 174, 175, 176, 177, 178, 179, 180, 181, 184, 193,
-        195, 196, 197, 198, 200, 204, 205, 206, 207, 209, 211, 212, 213, 214, 215, 216, 217,
-        218, 219, 220, 221, 222, 223, 228, 232, 235, 236, 237, 238, 240, 241, 248, 249, 250,
-        251, 258, 261, 262, 269, 270, 275, 276, 277, 280, 281, 283, 284, 285, 286, 289, 292,
-        295, 297, 299, 311, 403, 404, 405, 406, 408, 410, 412, 413, 416, 418, 419, 420, 421,
-        422, 423, 425, 429, 432, 435, 439, 444, 445, 446, 447, 449, 451, 455, 458, 460, 463,
-        465, 466, 467, 468, 490, 491, 497, 498, 499
+    # FERIAS THAUANE (desde 22/12/2026) - INICIO
+    # As zonas dela foram divididas por regional: Eliana = Norte, Pedro = Central,
+    # Hellen = Sul. QUANDO ELA VOLTAR: tire o '# ' do bloco da Thauane, apague os
+    # tres blocos de baixo e faca o mesmo na DIVISAO_POR_REGIONAL (procure por
+    # FERIAS THAUANE).
+    # "THAUANE REBELLO GARIN": [  # Central + Norte + Sul
+    #     1, 2, 6, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24, 27, 28, 30, 32, 34,
+    #     35, 37, 38, 40, 41, 43, 44, 47, 48, 49, 50, 51, 53, 54, 56, 58, 59, 60, 61, 64, 65, 66,
+    #     67, 68, 69, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 83, 84, 85, 86, 87, 88, 89, 90,
+    #     91, 92, 93, 95, 98, 100, 103, 104, 105, 106, 107, 108, 109, 111, 113, 114, 116, 117,
+    #     118, 119, 120, 121, 123, 124, 125, 127, 128, 129, 131, 133, 135, 136, 137, 138, 139,
+    #     140, 141, 144, 146, 147, 148, 149, 150, 151, 152, 153, 154, 156, 157, 158, 161, 164,
+    #     165, 166, 167, 168, 169, 170, 171, 174, 175, 176, 177, 178, 179, 180, 181, 184, 193,
+    #     195, 196, 197, 198, 200, 204, 205, 206, 207, 209, 211, 212, 213, 214, 215, 216, 217,
+    #     218, 219, 220, 221, 222, 223, 228, 232, 235, 236, 237, 238, 240, 241, 248, 249, 250,
+    #     251, 258, 261, 262, 269, 270, 275, 276, 277, 280, 281, 283, 284, 285, 286, 289, 292,
+    #     295, 297, 299, 311, 403, 404, 405, 406, 408, 410, 412, 413, 416, 418, 419, 420, 421,
+    #     422, 423, 425, 429, 432, 435, 439, 444, 445, 446, 447, 449, 451, 455, 458, 460, 463,
+    #     465, 466, 467, 468, 490, 491, 497, 498, 499
+    # ],
+    "ELIANA CATARINA BALOK CHAGAS": [  # Norte (ferias da Thauane)
+        6, 8, 10, 17, 18, 21, 23, 32, 35, 37, 43, 49, 50, 58, 61, 67, 74, 75, 76, 77, 78, 80,
+        84, 86, 89, 90, 91, 93, 95, 98, 103, 104, 109, 111, 113, 117, 120, 121, 123, 124, 125,
+        128, 133, 135, 136, 139, 140, 141, 144, 147, 150, 151, 158, 168, 170, 171, 175, 176,
+        193, 197, 200, 207, 211, 212, 214, 215, 216, 219, 235, 237, 238, 240, 251, 262, 270,
+        280, 289, 295, 297, 299, 405, 408, 412, 413, 418, 419, 420, 421, 429, 435, 445, 447,
+        449, 451, 455, 458, 460, 491, 499
     ],
+    "PEDRO ARTHUR ALVES DE FREITAS": [  # Central (ferias da Thauane)
+        1, 2, 13, 15, 20, 28, 30, 40, 41, 48, 51, 53, 59, 60, 65, 71, 73, 79, 87, 88, 105, 107,
+        108, 116, 119, 127, 138, 146, 148, 149, 154, 161, 164, 166, 174, 177, 178, 179, 180,
+        204, 206, 213, 217, 218, 220, 232, 236, 241, 248, 250, 261, 269, 284, 286, 406, 410,
+        422, 425, 432, 467, 468, 490, 497, 498
+    ],
+    "HELLEN SCHIMIDT DIAS": [  # Sul (ferias da Thauane)
+        9, 11, 12, 14, 19, 24, 27, 34, 38, 44, 47, 54, 56, 64, 66, 68, 69, 72, 81, 83, 85, 92,
+        100, 106, 114, 118, 129, 131, 137, 152, 153, 156, 157, 165, 167, 169, 181, 184, 195,
+        196, 198, 205, 209, 221, 222, 223, 228, 249, 258, 275, 276, 277, 281, 283, 285, 292,
+        311, 403, 404, 416, 423, 439, 444, 446, 463, 465, 466
+    ],
+    # FERIAS THAUANE - FIM
 }
 
 # Retificacao de Fatura geral (106006): Pedro = Norte + Central + Imbe,
@@ -433,8 +459,12 @@ DIVISAO_TIPOS = {
 DIVISAO_POR_REGIONAL = {
     "106008": {  # Erro de Leitura
         "LESTE": "MAYARA AMARAL DORNELLES", "OESTE": "MAYARA AMARAL DORNELLES",
-        "CENTRAL": "THAUANE REBELLO GARIN", "NORTE": "THAUANE REBELLO GARIN",
-        "SUL": "THAUANE REBELLO GARIN",
+        # FERIAS THAUANE - quando ela voltar, tire o '# ' das duas linhas dela e
+        # apague as duas de baixo
+        # "CENTRAL": "THAUANE REBELLO GARIN", "NORTE": "THAUANE REBELLO GARIN",
+        # "SUL": "THAUANE REBELLO GARIN",
+        "CENTRAL": "PEDRO ARTHUR ALVES DE FREITAS", "NORTE": "ELIANA CATARINA BALOK CHAGAS",
+        "SUL": "HELLEN SCHIMIDT DIAS",
     },
     "106006": {  # Retificacao de Fatura (geral)
         "NORTE": "PEDRO ARTHUR ALVES DE FREITAS", "CENTRAL": "PEDRO ARTHUR ALVES DE FREITAS",
@@ -1641,6 +1671,9 @@ def codigos_roteamento(df):
     if "Tipo de Solicitação" in df.columns:
         nome = df["Tipo de Solicitação"].map(norm_tipo)
         codigos[nome.str.contains("transferencia de debito", na=False)] = COD_TRANSFERENCIA
+        # Erro de Leitura tambem pelo nome: se o codigo vier vazio ou mudar, a
+        # OS nao fica sem responsavel
+        codigos[nome.str.contains("retificacao de fatura erro de leitura", na=False)] = "106008"
     return codigos
 
 
@@ -1709,7 +1742,9 @@ def distribute_os(df):
         alvo = cfg.get("redirect_to")
         if alvo and alvo in active_collabs:
             distribution[alvo] = pd.concat([distribution[alvo], os_ausente])
-        elif cfg.get("distribute_all"):
+        else:
+            # "Distribuir para todos", ou o colega escolhido tambem esta ausente
+            # ou saiu da equipe: reparte entre os ativos, para nao perder as OS
             active_list = [c for c in active_collabs if c not in FORA_DA_REDISTRIBUICAO]
             if not active_list:  # ninguem elegivel: nao perde as OS
                 active_list = list(active_collabs)
@@ -1719,9 +1754,13 @@ def distribute_os(df):
                 donos = atribuir_uma_vez(os_ausente, active_list, colab)
                 for ac in active_list:
                     distribution[ac] = pd.concat([distribution[ac], os_ausente[donos == ac]])
+            else:  # equipe toda ausente: as OS continuam com o dono
+                distribution[colab] = meus
 
+    # A numeracao recomeca a cada ano: mesmo numero em anos diferentes = outra OS
+    chave = [c for c in ("Ano Solicitação", "Nº da Solicitação") if c in df.columns]
     for colab in distribution:
-        distribution[colab] = distribution[colab].drop_duplicates(subset=["Nº da Solicitação"])
+        distribution[colab] = distribution[colab].drop_duplicates(subset=chave)
 
     return distribution
 
