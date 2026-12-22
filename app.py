@@ -2002,6 +2002,41 @@ def tabela_tempos_html(res, campo, nome_col):
             f'<tbody>{"".join(linhas)}</tbody></table></div>')
 
 
+def suspeitas_html(df):
+    """Lista das OS com tempo suspeito (aba Tempos de Analise): ligacao com
+    link para o SCAE, solicitacao, colaborador, tipo, cidade, hora e tempo."""
+    def _txt(v):
+        return _esc(str(v)) if pd.notna(v) and str(v).strip() else "-"
+
+    # (titulo, largura, alinhamento)
+    colunas = (("Ligação", 11, "left"), ("Solicitação", 11, "left"), ("Colaborador", 23, "left"),
+               ("Tipo de solicitação", 26, "left"), ("Cidade", 13, "left"),
+               ("Feito às", 9, "right"), ("Tempo", 7, "right"))
+    cab = "".join(f'<th style="width:{larg}%;text-align:{alin}">{nome}</th>'
+                  for nome, larg, alin in colunas)
+    linhas = []
+    for i, r in enumerate(df.to_dict("records")):
+        lig = _chave_os(r.get("ligacao"))
+        if lig and lig.lower() not in ("nan", "none"):
+            lig_html = (f'<a href="{_esc(link_scae(lig))}" target="_blank" rel="noopener" '
+                        f'title="Abrir a ligação no SCAE">{_esc(lig)}</a>')
+        else:
+            lig_html = "-"
+        fim = pd.to_datetime(r.get("fim"), errors="coerce")
+        valores = (lig_html, _txt(r.get("solicitacao")), _txt(r.get("colaborador")),
+                   _txt(r.get("tipo")), _txt(r.get("cidade")),
+                   fim.strftime("%H:%M:%S") if pd.notna(fim) else "-",
+                   f'<b style="color:#D9443F">{fmt_duracao(r["duracao_seg"])}</b>')
+        celulas = "".join(
+            f'<td style="text-align:{alin};overflow:hidden;text-overflow:ellipsis"'
+            + (f' title="{v}"' if nome in ("Colaborador", "Tipo de solicitação", "Cidade") else "")
+            + f'>{v}</td>'
+            for (nome, _, alin), v in zip(colunas, valores))
+        linhas.append(f'<tr style="--i:{i}">{celulas}</tr>')
+    return (f'<div class="hub-tt-wrap"><table class="hub-tt"><thead><tr>{cab}</tr></thead>'
+            f'<tbody>{"".join(linhas)}</tbody></table></div>')
+
+
 def panel_header(titulo, icon, chip=None, variante=None, chip_accent=False):
     """Cabecalho de painel: icone + titulo a esquerda, chip de contexto a direita.
 
@@ -2728,7 +2763,7 @@ def limpar_filtros():
 _CHAVES_FILTROS = (
     "colab_select", "_colab_click_pending", "tipo_multiselect", "cidade_multiselect",
     "regional_multiselect", "mapa_resp_foco", "vg_dias",
-    "enc_data_sel", "tempos_dia_hora", "filter_audit_action", "filter_audit_colab",
+    "enc_data_sel", "tempos_dia_hora", "tempos_colab", "filter_audit_action", "filter_audit_colab",
 )
 
 
@@ -4232,9 +4267,9 @@ if st.session_state.is_admin:
             df_t["_dia"] = _dia_reg.dt.date
             dias_t = sorted(df_t["_dia"].dropna().unique(), reverse=True)
 
-            # Linha de cima: explicacao a esquerda, dia a direita. O dia escolhido
-            # filtra a aba inteira (cards, grafico por hora, tabelas e registros).
-            col_txt_t, col_dia_t = st.columns([2.6, 1], vertical_alignment="center")
+            # Linha de cima: explicacao a esquerda, colaborador e dia a direita. Os dois
+            # filtram a aba inteira (cards, grafico por hora, tabelas e registros).
+            col_txt_t, col_colab_t, col_dia_t = st.columns([1.8, 1.2, 0.7], vertical_alignment="center")
             with col_txt_t:
                 st.caption("Tempo entre o clique em Abrir SCAE e o clique em Feito, por OS. "
                            "Os registros somem quando o app reinicia (commit ou app dormindo): "
@@ -4250,6 +4285,18 @@ if st.session_state.is_admin:
                     )
             df_dia_t = df_t[df_t["_dia"] == dia_hora] if dia_hora is not None else df_t
             dia_txt = dia_hora.strftime("%d/%m/%Y") if dia_hora is not None else "todos os dias"
+            # Colaboradores com registro em qualquer dia: trocar o dia nao perde o nome
+            opcoes_colab_t = ["Todos"] + sorted(df_t["colaborador"].dropna().unique())
+            if st.session_state.get("tempos_colab") not in opcoes_colab_t:
+                st.session_state["tempos_colab"] = "Todos"
+            with col_colab_t:
+                colab_t = st.selectbox(
+                    "Colaborador", opcoes_colab_t,
+                    format_func=lambda c: "Todos os colaboradores" if c == "Todos" else c,
+                    key="tempos_colab", label_visibility="collapsed",
+                )
+            if colab_t != "Todos":
+                df_dia_t = df_dia_t[df_dia_t["colaborador"] == colab_t]
 
             # Tempo vale so para as Feitas (inclui a 1a analise das que
             # ficaram aguardando retorno); "Encerrado por outro" nao conta tempo
@@ -4317,6 +4364,15 @@ if st.session_state.is_admin:
                     partes.append(f"{len(longas_t)} com mais de {TEMPO_MAXIMO_SEG // 60} minutos")
                 st.caption("Fora dos tempos: " + " e ".join(partes)
                            + ". Continuam contando em OS feitas.")
+
+            # Quais sao as OS suspeitas: ligacao, quem fez, quando e em quanto tempo
+            if len(suspeitas_t):
+                with st.container(key="hub-panel-tempos-suspeitas"):
+                    st.markdown(panel_header("OS suspeitas", "shield",
+                                             f"{fmt_int(len(suspeitas_t))} OS · {dia_txt}"),
+                                unsafe_allow_html=True)
+                    st.markdown(suspeitas_html(suspeitas_t.sort_values("fim", ascending=False)),
+                                unsafe_allow_html=True)
 
             # OS encerradas por hora (08:00 as 18:00): Feito + Encerrado por outro,
             # pela hora do clique (fim), no dia escolhido acima.
