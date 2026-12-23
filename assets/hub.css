@@ -671,6 +671,18 @@ div[data-testid="stMainBlockContainer"]:has(.st-key-hub-topo) { padding-top: 0 !
     background: linear-gradient(135deg, #1B3D92 0%, #2AD4C9 100%);
     box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.6);
 }
+/* Logo da CORSAN: o "C" fica na altura de "Hub Operacional" e o "corsan" na
+   altura da linha de baixo. A margem de cima sobe a logo sem mudar a altura da
+   faixa, e os 12px ate o texto contam a partir do "C" (o "ae" passa por cima,
+   sem encostar no texto) */
+.hub-topo__marca .hub-topo__logo {
+    height: 42px;
+    width: auto;
+    max-width: none;
+    flex: 0 0 auto;
+    display: block;
+    margin: -10px -14px 10px 0;
+}
 .hub-topo__titulo { color: #FFFFFF; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
 .hub-topo__titulo span { color: #2AD4C9; }
 .hub-topo__sub {
