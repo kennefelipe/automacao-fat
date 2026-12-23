@@ -68,6 +68,30 @@ def liberar_memoria(forcar=False):
         est["trava"].release()
 
 
+def _pesa_na_memoria(v):
+    """Tabela, coluna, grafico, ou um conjunto de tabelas (ex.: distribution)."""
+    if isinstance(v, (pd.DataFrame, pd.Series, pd.Index, go.Figure)):
+        return True
+    if isinstance(v, dict):
+        v = v.values()
+    elif not isinstance(v, (list, tuple)):
+        return False
+    return any(isinstance(x, (pd.DataFrame, pd.Series, go.Figure)) for x in v)
+
+
+def soltar_tela(variaveis):
+    """Apaga as tabelas e os graficos de uma tela que ja foi desenhada.
+
+    O Streamlit guarda para sempre a funcao de cada botao (on_click), e a funcao
+    segura todas as variaveis da tela em que nasceu. Como cada OS da fila tem os
+    seus botoes, cada OS trabalhada deixava uma tela inteira presa na memoria,
+    ate o app bater no limite e cair. As funcoes dos botoes nao usam essas
+    tabelas (recebem tudo por args), entao apagar aqui nao muda nada na tela.
+    """
+    for nome in [k for k, v in list(variaveis.items()) if _pesa_na_memoria(v)]:
+        variaveis.pop(nome, None)
+
+
 # ---------------------------------------------------------------------------
 # Relatorio salvo de cada pessoa (para o HOP nao voltar sozinho a tela inicial)
 # ---------------------------------------------------------------------------
@@ -90,12 +114,44 @@ def _codigo_relatorio():
     return cod if re.fullmatch(r"[0-9a-f]{16}", cod) else None
 
 
+def _arquivo_encerradas(cod):
+    """Arquivo com as OS encerradas do relatorio (separado do principal)."""
+    return os.path.join(RELATORIOS_DIR, f"{cod}.enc.pkl")
+
+
+def ajustar_encerradas():
+    """As OS encerradas pesam na memoria e so o painel admin usa: ficam em disco
+    e so entram na memoria de quem esta como admin. Ao sair do admin, saem dela.
+    Se nao deu para gravar em disco, continuam na memoria (nada se perde)."""
+    cod = _codigo_relatorio()
+    if not cod or st.session_state.get("df_loaded") is None:
+        return
+    caminho = _arquivo_encerradas(cod)
+    na_memoria = st.session_state.get("df_encerradas") is not None
+    if st.session_state.get("is_admin"):
+        if not na_memoria and os.path.exists(caminho):
+            try:
+                with open(caminho, "rb") as f:
+                    st.session_state["df_encerradas"] = pickle.load(f)
+            except Exception:
+                pass  # a aba Encerradas mostra o aviso "Sem dados de encerradas"
+    elif na_memoria and os.path.exists(caminho):
+        st.session_state["df_encerradas"] = None
+
+
 def salvar_relatorio_sessao():
     """Grava em disco o relatorio desta pessoa e poe o codigo no endereco."""
     try:
         os.makedirs(RELATORIOS_DIR, exist_ok=True)
         cod = _codigo_relatorio() or uuid.uuid4().hex[:16]
         dados = {k: st.session_state.get(k) for k in _CHAVES_RELATORIO}
+        # Encerradas em arquivo separado: so o admin le (ver ajustar_encerradas)
+        df_enc = dados.pop("df_encerradas")
+        if df_enc is not None and not df_enc.empty:
+            tmp_enc = os.path.join(RELATORIOS_DIR, f"{cod}.enc.tmp")
+            with open(tmp_enc, "wb") as f:
+                pickle.dump(df_enc, f, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp_enc, _arquivo_encerradas(cod))
         tmp = os.path.join(RELATORIOS_DIR, f"{cod}.tmp")
         with open(tmp, "wb") as f:
             pickle.dump(dados, f, protocol=pickle.HIGHEST_PROTOCOL)
@@ -2109,12 +2165,19 @@ if "logged_in" not in st.session_state:
     st.session_state.logged_in = False
 if "is_admin" not in st.session_state:
     st.session_state.is_admin = False
+# Solta a tela anterior desta pessoa. Normalmente ela ja foi solta no fim da
+# execucao; aqui pega as que foram interrompidas por outro clique.
+if st.session_state.get("_tela_anterior") is not None:
+    soltar_tela(st.session_state["_tela_anterior"])
+st.session_state["_tela_anterior"] = globals()
+
 if "df_loaded" not in st.session_state:
     st.session_state.df_loaded = None
 if "df_encerradas" not in st.session_state:
     st.session_state.df_encerradas = None
 if "col_encerramento" not in st.session_state:
     st.session_state.col_encerramento = None
+ajustar_encerradas()  # encerradas so na memoria de quem esta como admin
 
 # ---------------------------------------------------------------------------
 # Logo (carregada uma vez e cacheada)
@@ -2773,10 +2836,11 @@ def sair_relatorio():
     tira o codigo do endereco: recarregar a pagina nao traz o antigo de volta."""
     cod = _codigo_relatorio()
     if cod:
-        try:
-            os.remove(os.path.join(RELATORIOS_DIR, f"{cod}.pkl"))
-        except OSError:
-            pass
+        for caminho in (os.path.join(RELATORIOS_DIR, f"{cod}.pkl"), _arquivo_encerradas(cod)):
+            try:
+                os.remove(caminho)
+            except OSError:
+                pass
     if "r" in st.query_params:
         del st.query_params["r"]
     for k in _CHAVES_RELATORIO:
@@ -2916,7 +2980,8 @@ def carregar_extracao(uploaded_file):
         st.session_state["relatorio_msg"] = msg
         # Guarda em disco: se a conexao cair, a pessoa volta com o mesmo relatorio
         salvar_relatorio_sessao()
-        del df_raw
+        ajustar_encerradas()  # quem nao e admin ja solta as encerradas aqui
+        del df_raw, df_enc
         liberar_memoria(forcar=True)  # devolve a memoria da leitura do Excel
         st.success(msg)
         if not tem_col_ocorrencia:
@@ -4557,5 +4622,6 @@ if tela_carregando is not None:
         time.sleep(falta)
     tela_carregando.empty()
 
-# Fim de cada execucao: solta a memoria das telas anteriores
+# Fim de cada execucao: solta as tabelas desta tela e a memoria das anteriores
+soltar_tela(globals())
 liberar_memoria()
