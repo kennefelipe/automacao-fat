@@ -3001,6 +3001,32 @@ def carregar_extracao(uploaded_file):
 # ---------------------------------------------------------------------------
 # A sidebar saiu: marca, admin, filtros e upload ficam todos nesta faixa.
 # Sem arquivo carregado ela nao aparece: o upload fica na tela inicial.
+@st.cache_resource(max_entries=1)
+def _logo_reduzida(caminho, modificado_em):
+    """Logo sem a borda transparente e em tamanho de tela (3x, para ficar
+    nitida em qualquer monitor), pronta para entrar no HTML. Feita uma vez e
+    dividida por todos: sao ~9 KB, em vez dos ~90 KB do arquivo original."""
+    with Image.open(caminho) as arq:
+        img = arq.convert("RGBA")
+    img = img.crop(img.getchannel("A").getbbox())
+    img = img.resize((round(img.width * 150 / img.height), 150), Image.LANCZOS)
+    saida = BytesIO()
+    img.save(saida, "PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(saida.getvalue()).decode()
+
+
+def marca_do_topo():
+    """Logo da CORSAN (logo-sidebar.png) ao lado de "Hub Operacional". Se o
+    arquivo nao estiver no repositorio, volta o icone das camadas."""
+    for caminho in (ICONE_FAT, os.path.join(_ASSETS, "logo-sidebar.png")):
+        try:
+            logo = _logo_reduzida(caminho, os.path.getmtime(caminho))
+        except Exception:
+            continue
+        return f'<img class="hub-topo__logo" src="{logo}" alt="CORSAN">'
+    return f'<span class="hub-topo__icone">{svg_icon("layers", 22)}</span>'
+
+
 selected_colab = "Todos"
 selected_tipos = []
 selected_cidades = []
@@ -3018,7 +3044,7 @@ if st.session_state.df_loaded is not None:
         with _t_marca:
             st.markdown(
                 '<div class="hub-topo__marca">'
-                f'<span class="hub-topo__icone">{svg_icon("layers", 22)}</span>'
+                f'{marca_do_topo()}'
                 '<div>'
                 '<div class="hub-topo__titulo">Hub <span>Operacional</span></div>'
                 '<div class="hub-topo__sub">Distribuição de OS · Faturamento</div>'
